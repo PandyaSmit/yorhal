@@ -136,8 +136,8 @@ fun SettingsScreen(
     ) {
         item {
             Column(Modifier.expressiveEntrance(0)) {
-                Text("Security", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                Text("Qylak v1.0.0 · Offline-only · Zero INTERNET", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Security", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
+                Text("Qylak v1.0.1 · Offline-only · Zero INTERNET", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

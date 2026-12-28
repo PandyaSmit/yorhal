@@ -9,16 +9,23 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,11 +37,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -61,25 +73,37 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.pandyasmit.yorhal.core.design.motion.ExpressiveMotion
 import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalExtraColors
 import io.github.pandyasmit.yorhal.core.design.theme.YorhalGradient
+import io.github.pandyasmit.yorhal.core.design.theme.tabular
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/**
+ * Navigation destination with explicit light and dark accent colors so labels/icons
+ * always maintain strong contrast on both light and dark pill bars.
+ */
 @Immutable
 data class YorhalNavDestination<T>(
     val id: T,
     val label: String,
     val icon: ImageVector,
-    val accent: Color,
+    val accentLight: Color,
+    val accentDark: Color,
     val badgeCount: Int = 0,
-)
+) {
+    fun accent(isDark: Boolean): Color = if (isDark) accentDark else accentLight
+}
 
 /** 4dp-grid segmented card stack corners: 20dp outer, 4dp inner seams. */
 fun segmentedRowShape(index: Int, count: Int): Shape {
@@ -91,7 +115,7 @@ fun segmentedRowShape(index: Int, count: Int): Shape {
 @Composable
 fun Modifier.yorhalPressBounce(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.97f,
+    pressedScale: Float = 0.96f,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -112,12 +136,13 @@ fun YorhalGradientIconTile(
     contentDescription: String? = null,
     size: Dp = 44.dp,
     iconSize: Dp = 22.dp,
+    corner: Dp = 14.dp,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(corner))
             .background(gradient.spec.brush()),
         contentAlignment = Alignment.Center,
     ) {
@@ -127,6 +152,264 @@ fun YorhalGradientIconTile(
             tint = gradient.spec.ink,
             modifier = Modifier.size(iconSize),
         )
+    }
+}
+
+/**
+ * Reusable 2-column Bento section tile for Yorhal apps.
+ * Set [subtleCornerCircle] = false for a pure clean gradient face.
+ */
+@Composable
+fun YorhalBentoTile(
+    title: String,
+    subtitle: String,
+    count: Int,
+    icon: ImageVector,
+    startColor: Color,
+    endColor: Color,
+    subtleCornerCircle: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, ExpressiveMotion.fastSpatial(), label = "bentoScale")
+
+    Box(
+        modifier = modifier
+            .height(114.dp)
+            .scale(scale)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(startColor, endColor)))
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(color = Color.White),
+                onClick = onClick,
+            ),
+    ) {
+        if (subtleCornerCircle) {
+            Canvas(Modifier.matchParentSize()) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.11f),
+                    radius = size.height * 0.56f,
+                    center = Offset(size.width * 0.94f, size.height * 0.10f),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color.White.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.headlineSmall.tabular(),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.86f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Reusable filter chip with gradient active state and crisp hairline-bordered inactive state.
+ */
+@Composable
+fun YorhalFilterPill(
+    label: String,
+    selected: Boolean,
+    startColor: Color,
+    endColor: Color,
+    count: Int? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalYorhalExtraColors.current.isDark
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.93f else 1f, ExpressiveMotion.fastSpatial(), label = "fpS")
+    val corner by animateDpAsState(if (selected) 20.dp else 12.dp, ExpressiveMotion.fastSpatial(), label = "fpC")
+    val fg by animateColorAsState(if (selected) Color.White else cs.onSurfaceVariant, ExpressiveMotion.fastEffects(), label = "fpFg")
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .scale(scale)
+            .clip(RoundedCornerShape(corner))
+            .then(
+                if (selected) {
+                    Modifier.background(Brush.linearGradient(listOf(startColor, endColor)))
+                } else {
+                    Modifier
+                        .background(if (isDark) cs.surfaceContainerHigh else Color.White.copy(alpha = 0.9f))
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(corner))
+                },
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(color = if (selected) Color.White else startColor),
+                onClick = onClick,
+            )
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, color = fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                color = if (selected) Color.White.copy(alpha = 0.92f) else if (isDark) cs.primary else startColor,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
+/**
+ * Reusable section header row with vibrant icon badge, count pill, and optional "View all" action.
+ */
+@Composable
+fun YorhalSectionHeader(
+    title: String,
+    icon: ImageVector,
+    startColor: Color,
+    endColor: Color,
+    count: Int? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalYorhalExtraColors.current.isDark
+    val linkColor = if (isDark) cs.primary else startColor
+
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(startColor, endColor))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = cs.onBackground)
+            if (count != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (isDark) Color.White.copy(alpha = 0.14f) else startColor.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        count.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum"),
+                        color = if (isDark) Color.White else startColor,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+        }
+        if (actionLabel != null && onAction != null) {
+            Row(
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(actionLabel, style = MaterialTheme.typography.labelMedium, color = linkColor, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = linkColor, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Reusable empty-state card with emblem slot and primary/secondary pill actions.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun YorhalEmptyStateCard(
+    title: String,
+    subtitle: String,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    modifier: Modifier = Modifier,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
+    iconContent: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalYorhalExtraColors.current
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = extras.cardSurface,
+        contentColor = cs.onSurface,
+        tonalElevation = if (extras.isDark) 2.dp else 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, cs.outlineVariant.copy(alpha = if (extras.isDark) 0.25f else 0.45f), RoundedCornerShape(28.dp)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (iconContent != null) {
+                iconContent()
+            }
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface, textAlign = TextAlign.Center)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = onPrimary, shape = CircleShape) {
+                    Text(primaryLabel, fontWeight = FontWeight.Bold)
+                }
+                if (secondaryLabel != null && onSecondary != null) {
+                    FilledTonalButton(onClick = onSecondary, shape = CircleShape) {
+                        Text(secondaryLabel, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -154,22 +437,14 @@ fun YorhalFrostedPill(
     val scale by animateFloatAsState(
         when {
             pressed -> 0.93f
-            copied -> 1.05f
+            copied -> 1.04f
             else -> 1f
         },
         ExpressiveMotion.fastSpatial(),
         label = "fpScale",
     )
-    val bg by animateColorAsState(
-        if (copied) Color(0xFFD6FBE2) else containerColor,
-        ExpressiveMotion.fastEffects(),
-        label = "fpBg",
-    )
-    val fg by animateColorAsState(
-        if (copied) Color(0xFF06391C) else contentColor,
-        ExpressiveMotion.fastEffects(),
-        label = "fpFg",
-    )
+    val bg by animateColorAsState(if (copied) Color(0xFFD6FBE2) else containerColor, ExpressiveMotion.fastEffects(), label = "fpBg")
+    val fg by animateColorAsState(if (copied) Color(0xFF06391C) else contentColor, ExpressiveMotion.fastEffects(), label = "fpFg")
 
     Row(
         modifier = modifier
@@ -187,10 +462,7 @@ fun YorhalFrostedPill(
                 if (morphOnCopy) {
                     copied = true
                     resetJob?.cancel()
-                    resetJob = scope.launch {
-                        delay(1300L)
-                        copied = false
-                    }
+                    resetJob = scope.launch { delay(1300L); copied = false }
                 }
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -199,9 +471,7 @@ fun YorhalFrostedPill(
         if (icon != null || copied) {
             AnimatedContent(
                 targetState = if (copied) Icons.Rounded.Check else icon,
-                transitionSpec = {
-                    (scaleIn(ExpressiveMotion.fastSpatial()) + fadeIn()) togetherWith (scaleOut() + fadeOut())
-                },
+                transitionSpec = { (scaleIn(ExpressiveMotion.fastSpatial()) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
                 label = "pillIcon",
             ) { targetIcon ->
                 if (targetIcon != null) {
@@ -241,7 +511,7 @@ fun YorhalMorphCopyButton(
     val scale by animateFloatAsState(
         when {
             pressed -> 0.88f
-            copied -> 1.08f
+            copied -> 1.06f
             else -> 1f
         },
         ExpressiveMotion.fastSpatial(),
@@ -270,8 +540,7 @@ fun YorhalMorphCopyButton(
 
     Box(
         modifier = modifier
-            .size(48.dp)
-            .padding(4.dp)
+            .size(44.dp)
             .scale(scale)
             .clip(RoundedCornerShape(corner))
             .background(bg)
@@ -284,10 +553,7 @@ fun YorhalMorphCopyButton(
                 onCopy()
                 copied = true
                 resetJob?.cancel()
-                resetJob = scope.launch {
-                    delay(1400L)
-                    copied = false
-                }
+                resetJob = scope.launch { delay(1400L); copied = false }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -306,7 +572,7 @@ fun YorhalMorphCopyButton(
     }
 }
 
-/** Soft pill search bar with clear button and IME dismissal. */
+/** Soft 56dp pill search bar with clear button, hairline border, and IME dismissal. */
 @Composable
 fun YorhalSearchPill(
     query: String,
@@ -315,41 +581,36 @@ fun YorhalSearchPill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val extras = LocalYorhalExtraColors.current
     val focusManager = LocalFocusManager.current
-    val isDark = LocalYorhalExtraColors.current.isDark
+    val iconTint = if (extras.isDark) cs.primary else Color(0xFF0E88A8)
 
     Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .border(1.dp, cs.outlineVariant.copy(alpha = if (extras.isDark) 0.35f else 0.5f), CircleShape),
         shape = CircleShape,
-        color = if (isDark) cs.surfaceContainerHigh.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
-        tonalElevation = 2.dp,
-        shadowElevation = 4.dp,
+        color = extras.cardSurface,
+        contentColor = cs.onSurface,
+        shadowElevation = if (extras.isDark) 0.dp else 2.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = cs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Box(modifier = Modifier.weight(1f).padding(vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.78f),
-                    )
+                    Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                    cursorBrush = SolidColor(cs.primary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
+                    cursorBrush = SolidColor(iconTint),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     modifier = Modifier.fillMaxWidth(),
@@ -364,6 +625,10 @@ fun YorhalSearchPill(
     }
 }
 
+/**
+ * Stable floating pill navigation dock with theme-aware light/dark accents and
+ * always-visible compact labels so the bar never jumps horizontally on tab changes.
+ */
 @Composable
 fun <T> YorhalFloatingNavBar(
     destinations: List<YorhalNavDestination<T>>,
@@ -371,13 +636,19 @@ fun <T> YorhalFloatingNavBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalYorhalExtraColors.current
     val haptics = LocalHapticFeedback.current
+    val dockColor = if (extras.isDark) cs.surfaceContainerHigh else Color.White
+
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .border(1.dp, cs.outlineVariant.copy(alpha = if (extras.isDark) 0.4f else 0.55f), CircleShape),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-        tonalElevation = 6.dp,
-        shadowElevation = 12.dp,
+        color = dockColor,
+        contentColor = cs.onSurface,
+        tonalElevation = if (extras.isDark) 6.dp else 2.dp,
+        shadowElevation = 10.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -386,54 +657,54 @@ fun <T> YorhalFloatingNavBar(
         ) {
             for (dest in destinations) {
                 val isSelected = dest.id == selected
+                val accent = dest.accent(extras.isDark)
                 val bg by animateColorAsState(
-                    targetValue = if (isSelected) dest.accent.copy(alpha = 0.16f) else Color.Transparent,
+                    targetValue = if (isSelected) accent.copy(alpha = if (extras.isDark) 0.22f else 0.14f) else Color.Transparent,
                     animationSpec = ExpressiveMotion.fastEffects(),
                     label = "nav_bg",
                 )
                 val fg by animateColorAsState(
-                    targetValue = if (isSelected) dest.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (isSelected) accent else cs.onSurfaceVariant,
                     animationSpec = ExpressiveMotion.fastEffects(),
                     label = "nav_fg",
                 )
                 val interaction = remember(dest.id) { MutableInteractionSource() }
-                Row(
+                Column(
                     modifier = Modifier
-                        .yorhalPressBounce(interaction, pressedScale = 0.94f)
-                        .defaultMinSize(minHeight = 46.dp, minWidth = 46.dp)
+                        .yorhalPressBounce(interaction, pressedScale = 0.92f)
+                        .defaultMinSize(minWidth = 58.dp, minHeight = 48.dp)
                         .clip(CircleShape)
                         .background(bg)
                         .clickable(interactionSource = interaction, indication = null) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(dest.id)
                         }
-                        .padding(horizontal = if (isSelected) 13.dp else 10.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     if (dest.badgeCount > 0) {
                         BadgedBox(
                             badge = {
-                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                Badge(containerColor = cs.error, contentColor = cs.onError) {
                                     Text(dest.badgeCount.coerceAtMost(99).toString())
                                 }
                             },
                         ) {
-                            Icon(dest.icon, contentDescription = dest.label, tint = fg, modifier = Modifier.size(21.dp))
+                            Icon(dest.icon, contentDescription = dest.label, tint = fg, modifier = Modifier.size(20.dp))
                         }
                     } else {
-                        Icon(dest.icon, contentDescription = dest.label, tint = fg, modifier = Modifier.size(21.dp))
+                        Icon(dest.icon, contentDescription = dest.label, tint = fg, modifier = Modifier.size(20.dp))
                     }
-                    if (isSelected) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = dest.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = fg,
-                            maxLines = 1,
-                        )
-                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = dest.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1,
+                    )
                 }
             }
         }

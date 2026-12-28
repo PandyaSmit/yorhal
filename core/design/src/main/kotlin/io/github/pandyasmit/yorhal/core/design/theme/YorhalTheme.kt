@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -303,7 +304,12 @@ fun YorhalTheme(
         }
     }
 
-    CompositionLocalProvider(LocalYorhalExtraColors provides extraColors) {
+    // Explicitly provide LocalContentColor so Text/Icon inside transparent Boxes/Scaffolds
+    // NEVER falls back to pure Color.Black on dark themes across any Yorhal app.
+    CompositionLocalProvider(
+        LocalYorhalExtraColors provides extraColors,
+        LocalContentColor provides colorScheme.onBackground,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = YorhalShapes,

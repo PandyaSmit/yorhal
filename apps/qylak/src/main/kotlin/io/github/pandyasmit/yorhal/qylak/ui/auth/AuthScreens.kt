@@ -1,5 +1,7 @@
 package io.github.pandyasmit.yorhal.qylak.ui.auth
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -19,6 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,13 +45,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,26 +61,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricCapability
 import io.github.pandyasmit.yorhal.core.design.backdrop.AuroraCanvasBackdrop
 import io.github.pandyasmit.yorhal.core.design.backdrop.AuroraMood
 import io.github.pandyasmit.yorhal.core.design.motion.ExpressiveMotion
-import io.github.pandyasmit.yorhal.core.design.motion.expressiveEntrance
-import io.github.pandyasmit.yorhal.core.design.theme.YorhalGradient
+import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalExtraColors
 import io.github.pandyasmit.yorhal.core.design.theme.tabular
+import kotlin.math.roundToInt
 
 @Composable
-private fun BreathingShieldMark() {
+internal fun QylakBrandEmblem(
+    sizeDp: Int = 78,
+    withHalo: Boolean = true,
+) {
     val context = LocalContext.current
     val reducedMotion = remember(context) { ExpressiveMotion.isReducedMotion(context) }
-    val pulseState = if (!reducedMotion) {
+    val pulseState = if (withHalo && !reducedMotion) {
         rememberInfiniteTransition(label = "shieldHalo").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -86,34 +98,41 @@ private fun BreathingShieldMark() {
 
     var bounced by remember { mutableStateOf(false) }
     val bounce by animateFloatAsState(
-        targetValue = if (bounced) 1.09f else 1f,
+        targetValue = if (bounced) 1.07f else 1f,
         animationSpec = ExpressiveMotion.fastSpatial(),
         label = "shieldBounce",
     )
 
-    Box(modifier = Modifier.size(116.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val p = pulseState?.value ?: 0.5f
-            val r = size.minDimension * (0.40f + p * 0.10f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFF5339B8).copy(alpha = 0.34f - p * 0.14f), Color.Transparent),
-                ),
-                radius = r,
-            )
+    Box(modifier = Modifier.size((if (withHalo) sizeDp + 36 else sizeDp).dp), contentAlignment = Alignment.Center) {
+        if (withHalo) {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = pulseState?.value ?: 0.5f
+                val r = size.minDimension * (0.40f + p * 0.10f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF5339B8).copy(alpha = 0.30f - p * 0.12f), Color.Transparent),
+                    ),
+                    radius = r,
+                )
+            }
         }
         Box(
             modifier = Modifier
-                .size(82.dp)
+                .size(sizeDp.dp)
                 .scale(bounce)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape((sizeDp * 0.31f).dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF006D87), Color(0xFF5339B8))))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     bounced = !bounced
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Shield, contentDescription = "Qylak", tint = Color.White, modifier = Modifier.size(44.dp))
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = "Qylak",
+                tint = Color.White,
+                modifier = Modifier.size((sizeDp * 0.54f).dp),
+            )
         }
     }
 }
@@ -122,14 +141,28 @@ private fun BreathingShieldMark() {
 fun CreateVaultScreen(
     busy: Boolean,
     error: String?,
-    onCreate: (CharArray, Boolean) -> Unit,
+    onCreate: (CharArray) -> Unit,
     onClearError: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalYorhalExtraColors.current
     var pass by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var showPass by remember { mutableStateOf(false) }
-    var includeSamples by remember { mutableStateOf(true) }
     var localError by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        when {
+            pass.length < 8 || pass.isBlank() -> localError = "Use at least 8 characters."
+            pass != confirm -> localError = "Passphrases don't match."
+            else -> {
+                val chars = pass.toCharArray()
+                pass = ""
+                confirm = ""
+                onCreate(chars)
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         AuroraCanvasBackdrop(AuroraMood.AUTH)
@@ -137,30 +170,37 @@ fun CreateVaultScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .imePadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            BreathingShieldMark()
+            QylakBrandEmblem(sizeDp = 76, withHalo = true)
             Spacer(Modifier.height(10.dp))
-            Text("Welcome to Qylak", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.expressiveEntrance(0))
-            Spacer(Modifier.height(6.dp))
             Text(
-                "Offline-only encrypted vault.\nZero cloud. Zero INTERNET permission.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.expressiveEntrance(1),
+                text = "Create Qylak",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onBackground,
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Offline encrypted vault · Zero cloud",
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(22.dp))
 
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth().expressiveEntrance(2),
+                shape = RoundedCornerShape(28.dp),
+                color = extras.cardSurface,
+                contentColor = cs.onSurface,
+                tonalElevation = if (extras.isDark) 4.dp else 0.dp,
+                shadowElevation = if (extras.isDark) 0.dp else 4.dp,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
@@ -169,12 +209,13 @@ fun CreateVaultScreen(
                         label = { Text("Master passphrase") },
                         singleLine = true,
                         visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                         trailingIcon = {
                             IconButton(onClick = { showPass = !showPass }) {
                                 Icon(if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Toggle visibility")
                             }
                         },
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -183,47 +224,40 @@ fun CreateVaultScreen(
                         label = { Text("Confirm passphrase") },
                         singleLine = true,
                         visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (!busy) submit() }),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Include sample items", style = MaterialTheme.typography.labelLarge)
-                            Text("Demo card, live 2FA login, UPI PIN & note", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = includeSamples, onCheckedChange = { includeSamples = it })
-                    }
                     val shownError = localError ?: error
-                    if (!shownError.isNullOrBlank()) {
-                        Text(shownError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    AnimatedVisibility(visible = !shownError.isNullOrBlank()) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = cs.errorContainer, contentColor = cs.onErrorContainer, modifier = Modifier.fillMaxWidth()) {
+                            Text(shownError.orEmpty(), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
+                        }
                     }
                     Button(
-                        onClick = {
-                            when {
-                                pass.length < 8 -> localError = "Use at least 8 characters."
-                                pass != confirm -> localError = "Passphrases don't match."
-                                else -> {
-                                    val chars = pass.toCharArray()
-                                    pass = ""
-                                    confirm = ""
-                                    onCreate(chars, includeSamples)
-                                }
-                            }
-                        },
+                        onClick = ::submit,
                         enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = CircleShape,
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = cs.onPrimary)
                             Spacer(Modifier.width(10.dp))
-                            Text("Encrypting with Argon2id…")
+                            Text("Encrypting…", fontWeight = FontWeight.Bold)
                         } else {
-                            Text("Create Encrypted Vault", style = MaterialTheme.typography.labelLarge)
+                            Text("Create vault", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "You'll be offered biometric unlock right after setup.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -239,77 +273,143 @@ fun UnlockVaultScreen(
     onUnlockBiometric: () -> Unit,
     onClearError: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalYorhalExtraColors.current
+    val haptics = LocalHapticFeedback.current
+    val canUseBio = hasBiometric && biometricReady
+
     var pass by remember { mutableStateOf("") }
     var showPass by remember { mutableStateOf(false) }
+    var showPassForm by remember(canUseBio) { mutableStateOf(!canUseBio) }
+    var autoPrompted by remember { mutableStateOf(false) }
+    val shakeX = remember { Animatable(0f) }
+
+    LaunchedEffect(error) {
+        if (!error.isNullOrBlank()) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            for (x in listOf(-14f, 12f, -9f, 7f, -4f, 0f)) {
+                shakeX.animateTo(x, tween(42))
+            }
+        }
+    }
+
+    // Automatically launch BiometricPrompt on open when enrolled & unlocked.
+    LaunchedEffect(canUseBio, lockoutSec) {
+        if (!autoPrompted && canUseBio && lockoutSec == 0) {
+            autoPrompted = true
+            onUnlockBiometric()
+        }
+    }
+
+    fun submit() {
+        if (pass.isEmpty() || busy || lockoutSec > 0) return
+        val chars = pass.toCharArray()
+        pass = ""
+        onUnlockPassphrase(chars)
+    }
 
     Box(Modifier.fillMaxSize()) {
         AuroraCanvasBackdrop(AuroraMood.AUTH)
         Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .offset { IntOffset(shakeX.value.roundToInt(), 0) },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            BreathingShieldMark()
-            Spacer(Modifier.height(8.dp))
-            Text("Qylak", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.expressiveEntrance(0))
-            Text("Encrypted offline vault", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.expressiveEntrance(1))
-            Spacer(Modifier.height(24.dp))
+            QylakBrandEmblem(sizeDp = 76, withHalo = true)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Unlock Qylak",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onBackground,
+            )
+            Text(
+                text = "Offline encrypted vault",
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(26.dp))
 
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth().expressiveEntrance(2),
-            ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it; onClearError() },
-                        label = { Text("Master passphrase") },
-                        singleLine = true,
-                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            IconButton(onClick = { showPass = !showPass }) {
-                                Icon(if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Toggle visibility")
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+            if (canUseBio) {
+                Button(
+                    onClick = onUnlockBiometric,
+                    enabled = !busy && lockoutSec == 0,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                ) {
+                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Unlock with biometrics", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                TextButton(onClick = { showPassForm = !showPassForm }) {
+                    Text(
+                        text = if (showPassForm) "Hide passphrase" else "Use master passphrase instead",
+                        color = cs.primary,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    if (lockoutSec > 0) {
-                        Text("Locked out — try again in ${lockoutSec}s", style = MaterialTheme.typography.labelLarge.tabular(), color = MaterialTheme.colorScheme.error)
-                    } else if (!error.isNullOrBlank()) {
-                        Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    }
-                    Button(
-                        onClick = {
-                            val chars = pass.toCharArray()
-                            pass = ""
-                            onUnlockPassphrase(chars)
-                        },
-                        enabled = !busy && pass.isNotEmpty() && lockoutSec == 0,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Unlocking…")
-                        } else {
-                            Text("Unlock Vault")
-                        }
-                    }
-                    if (hasBiometric && biometricReady) {
-                        OutlinedButton(
-                            onClick = onUnlockBiometric,
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            AnimatedVisibility(visible = showPassForm) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = extras.cardSurface,
+                    contentColor = cs.onSurface,
+                    tonalElevation = if (extras.isDark) 4.dp else 0.dp,
+                    shadowElevation = if (extras.isDark) 0.dp else 4.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = pass,
+                            onValueChange = { pass = it; onClearError() },
+                            label = { Text("Master passphrase") },
+                            enabled = !busy && lockoutSec == 0,
+                            isError = !error.isNullOrBlank(),
+                            singleLine = true,
+                            visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submit() }),
+                            trailingIcon = {
+                                IconButton(onClick = { showPass = !showPass }) {
+                                    Icon(if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Toggle visibility")
+                                }
+                            },
                             shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        AnimatedVisibility(visible = lockoutSec > 0 || !error.isNullOrBlank()) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = cs.errorContainer, contentColor = cs.onErrorContainer, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = if (lockoutSec > 0) "Too many attempts. Try again in ${lockoutSec}s." else error.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = ::submit,
+                            enabled = !busy && pass.isNotEmpty() && lockoutSec == 0,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = CircleShape,
                         ) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Unlock with Biometric")
+                            if (busy) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = cs.onPrimary)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Unlocking…", fontWeight = FontWeight.Bold)
+                            } else {
+                                Text("Unlock", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -320,6 +420,7 @@ fun UnlockVaultScreen(
 
 @Composable
 fun CorruptVaultScreen(reason: String, onWipe: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     var confirmWipe by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         AuroraCanvasBackdrop(AuroraMood.CORAL)
@@ -328,20 +429,20 @@ fun CorruptVaultScreen(reason: String, onWipe: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.errorContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
+            Box(Modifier.size(72.dp).clip(CircleShape).background(cs.errorContainer), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Warning, null, tint = cs.error, modifier = Modifier.size(36.dp))
             }
             Spacer(Modifier.height(16.dp))
-            Text("Vault file cannot be read", style = MaterialTheme.typography.headlineSmall)
+            Text("Vault file cannot be read", style = MaterialTheme.typography.headlineSmall, color = cs.onBackground)
             Spacer(Modifier.height(8.dp))
-            Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(reason, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
             if (!confirmWipe) {
-                Button(onClick = { confirmWipe = true }) { Text("Reset & Create New Vault") }
+                Button(onClick = { confirmWipe = true }, shape = CircleShape) { Text("Reset & Create New Vault") }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(onClick = { confirmWipe = false }) { Text("Cancel") }
-                    Button(onClick = onWipe) { Text("Confirm Wipe") }
+                    Button(onClick = onWipe, shape = CircleShape) { Text("Confirm Wipe") }
                 }
             }
         }
@@ -350,14 +451,15 @@ fun CorruptVaultScreen(reason: String, onWipe: () -> Unit) {
 
 @Composable
 fun PrivacyVeilOverlay() {
+    val cs = MaterialTheme.colorScheme
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(cs.background),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BreathingShieldMark()
+            QylakBrandEmblem(sizeDp = 76, withHalo = true)
             Spacer(Modifier.height(8.dp))
-            Text("Qylak Protected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Qylak Locked", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = cs.onBackground)
         }
     }
 }

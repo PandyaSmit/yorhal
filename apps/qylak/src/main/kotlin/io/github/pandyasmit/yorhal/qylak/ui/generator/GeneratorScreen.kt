@@ -116,7 +116,7 @@ fun GeneratorScreen(
     ) {
         item {
             Column(Modifier.expressiveEntrance(0)) {
-                Text("Generator", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                Text("Generator", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
                 Text("Offline SecureRandom · zero telemetry", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

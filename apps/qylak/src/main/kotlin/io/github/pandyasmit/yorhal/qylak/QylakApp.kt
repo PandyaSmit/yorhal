@@ -1,14 +1,12 @@
 package io.github.pandyasmit.yorhal.qylak
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,12 +27,15 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,6 +104,7 @@ fun QylakApp(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var offerBioAfterCreate by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.bannerMessage) {
         state.bannerMessage?.let { msg ->
@@ -117,11 +120,7 @@ fun QylakApp(
             actionLabel = "Undo",
             duration = SnackbarDuration.Long,
         )
-        if (res == SnackbarResult.ActionPerformed) {
-            viewModel.undoDelete()
-        } else {
-            viewModel.dismissUndo()
-        }
+        if (res == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.dismissUndo()
     }
 
     YorhalTheme(
@@ -135,7 +134,13 @@ fun QylakApp(
                 VaultStatus.NeedsSetup -> CreateVaultScreen(
                     busy = state.busy,
                     error = state.authError,
-                    onCreate = viewModel::createVault,
+                    onCreate = { pass ->
+                        viewModel.createVault(pass) {
+                            if (state.biometricCapability.isReady()) {
+                                offerBioAfterCreate = true
+                            }
+                        }
+                    },
                     onClearError = viewModel::clearAuthError,
                 )
                 VaultStatus.Locked -> UnlockVaultScreen(
@@ -159,6 +164,27 @@ fun QylakApp(
                 )
             }
 
+            if (offerBioAfterCreate && state.status == VaultStatus.Unlocked) {
+                AlertDialog(
+                    onDismissRequest = { offerBioAfterCreate = false },
+                    icon = { Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(32.dp)) },
+                    title = { Text("Enable biometric unlock?") },
+                    text = { Text("Bind your encrypted vault key to Android Keystore biometrics for quick 1-tap unlocks whenever you open Qylak.") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                offerBioAfterCreate = false
+                                viewModel.enableBiometric(activity)
+                            },
+                            shape = CircleShape,
+                        ) { Text("Enable") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { offerBioAfterCreate = false }) { Text("Not now") }
+                    },
+                )
+            }
+
             if (state.privacyVeilVisible && state.status == VaultStatus.Unlocked) {
                 PrivacyVeilOverlay()
             }
@@ -172,6 +198,7 @@ private fun UnlockedVaultShell(
     activity: FragmentActivity,
     snackbarHostState: SnackbarHostState,
 ) {
+    val cs = MaterialTheme.colorScheme
     val state by viewModel.state.collectAsStateWithLifecycle()
     var activeTab by remember { mutableStateOf(RootTab.VAULT) }
     var activeSection by remember { mutableStateOf<VaultSection?>(null) }
@@ -184,6 +211,14 @@ private fun UnlockedVaultShell(
     var prefilledPassword by remember { mutableStateOf<String?>(null) }
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showChangePassDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = addMenuExpanded || activeSection != null || activeTab != RootTab.VAULT) {
+        when {
+            addMenuExpanded -> addMenuExpanded = false
+            activeSection != null -> activeSection = null
+            else -> activeTab = RootTab.VAULT
+        }
+    }
 
     val mood = when {
         activeTab == RootTab.GENERATOR -> AuroraMood.IRIS
@@ -208,25 +243,26 @@ private fun UnlockedVaultShell(
         )
     }
 
+    // Explicit theme-aware light/dark accents so tab text is ALWAYS readable in dark mode!
     val navDestinations = remember(state.audit.totalIssues) {
         listOf(
-            YorhalNavDestination(RootTab.VAULT, "Vault", Icons.Rounded.Shield, YorhalGradient.LAGOON.spec.start),
-            YorhalNavDestination(RootTab.GENERATOR, "Gen", Icons.Rounded.AutoFixHigh, YorhalGradient.IRIS.spec.start),
-            YorhalNavDestination(RootTab.SECURITY, "Sec", Icons.Rounded.Security, YorhalGradient.MINT.spec.start, badgeCount = state.audit.totalIssues),
-            YorhalNavDestination(RootTab.BACKUP, "Backup", Icons.Rounded.Backup, YorhalGradient.CORAL.spec.start),
+            YorhalNavDestination(RootTab.VAULT, "Home", Icons.Rounded.Shield, Color(0xFF006D87), Color(0xFF7CD4EC)),
+            YorhalNavDestination(RootTab.GENERATOR, "Gen", Icons.Rounded.AutoFixHigh, Color(0xFF5339B8), Color(0xFFC4B5FD)),
+            YorhalNavDestination(RootTab.SECURITY, "Sec", Icons.Rounded.Security, Color(0xFF0E765E), Color(0xFF7EDBA0), badgeCount = state.audit.totalIssues),
+            YorhalNavDestination(RootTab.BACKUP, "Backup", Icons.Rounded.Backup, Color(0xFFB54122), Color(0xFFFFB59B)),
         )
     }
 
     Box(Modifier.fillMaxSize()) {
-        // Sibling zero-recomposition living aurora backdrop!
         AuroraCanvasBackdrop(mood = mood)
 
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = cs.onBackground,
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = 86.dp),
+                    modifier = Modifier.padding(bottom = 88.dp),
                 )
             },
         ) { padding ->
@@ -237,12 +273,7 @@ private fun UnlockedVaultShell(
                         val fromScore = initialState.first.ordinal * 10 + (initialState.second?.ordinal ?: -1)
                         val toScore = targetState.first.ordinal * 10 + (targetState.second?.ordinal ?: -1)
                         val dir = if (toScore >= fromScore) 1 else -1
-                        (slideInHorizontally(ExpressiveMotion.defaultSpatial()) { dir * it / 6 } +
-                            scaleIn(ExpressiveMotion.defaultSpatial(), initialScale = 0.96f) +
-                            fadeIn(ExpressiveMotion.fastEffects())) togetherWith
-                            (slideOutHorizontally(ExpressiveMotion.defaultSpatial()) { -dir * it / 6 } +
-                                scaleOut(ExpressiveMotion.fastEffects(), targetScale = 0.96f) +
-                                fadeOut(ExpressiveMotion.fastEffects()))
+                        ExpressiveMotion.screenTransition(dir)
                     },
                     label = "sharedAxisNav",
                 ) { (tab, section) ->
@@ -255,6 +286,7 @@ private fun UnlockedVaultShell(
                                     audit = state.audit,
                                     revealedSecret = state.revealed,
                                     onBack = { activeSection = null },
+                                    onAddOfType = { creatingType = it },
                                     onEditItem = { editingItem = it },
                                     onCopy = viewModel::copyText,
                                     onRevealSensitive = viewModel::revealAfterStepUp,
@@ -276,135 +308,119 @@ private fun UnlockedVaultShell(
                                     onClearClipboard = viewModel::clearClipboardNow,
                                     onOpenSection = { activeSection = it },
                                     onOpenItem = { editingItem = it },
+                                    onAddFirstItem = { addMenuExpanded = true },
+                                    onOpenBackup = { activeTab = RootTab.BACKUP },
                                     onOpenSecurity = { activeTab = RootTab.SECURITY },
                                     onLockNow = viewModel::lockVault,
                                     contentPadding = padding,
                                 )
                             }
                         }
-                        RootTab.GENERATOR -> {
-                            GeneratorScreen(
-                                onCopy = viewModel::copyText,
-                                onUseInLogin = { generatedPw ->
-                                    prefilledPassword = generatedPw
-                                    creatingType = ItemType.LOGIN
-                                },
-                                contentPadding = padding,
-                            )
-                        }
-                        RootTab.SECURITY -> {
-                            SettingsScreen(
-                                prefs = state.prefs,
-                                audit = state.audit,
-                                hasBiometric = state.hasBiometricSlot,
-                                keySecurityLevel = state.keySecurityLevel,
-                                biometricReady = state.biometricCapability.isReady(),
-                                hasStepUpPin = state.hasStepUpPin,
-                                onFilterVaultByIds = { ids ->
-                                    auditFilterIds = ids
-                                    activeSection = null
-                                    activeTab = RootTab.VAULT
-                                },
-                                onSetThemeMode = viewModel::setThemeMode,
-                                onSetPalette = viewModel::setPalette,
-                                onToggleBiometric = { enable ->
-                                    if (enable) viewModel.enableBiometric(activity) else viewModel.disableBiometric()
-                                },
-                                onSetScreenshotBlock = viewModel::setBlockScreenshots,
-                                onSetClipboardClear = viewModel::setClipboardClear,
-                                onSetClipboardTimeout = viewModel::setClipboardTimeout,
-                                onSetAutoLock = viewModel::setAutoLock,
-                                onRequestSetStepUpPin = {
-                                    viewModel.requestStepUp(
-                                        title = "Manage Reveal Lock PIN",
-                                        subtitle = "Verify identity before changing your 6-digit PIN",
-                                    ) { showSetPinDialog = true }
-                                },
-                                onRequestRemoveStepUpPin = {
-                                    viewModel.requestStepUp(
-                                        title = "Remove Reveal Lock PIN",
-                                        subtitle = "Verify identity to remove your 6-digit PIN",
-                                    ) { viewModel.removeStepUpPin() }
-                                },
-                                onRequestChangePassphrase = {
-                                    viewModel.requestStepUp(
-                                        title = "Verify Master Passphrase",
-                                        subtitle = "Confirm current passphrase before rotating your vault key",
-                                        requirePassphraseOnly = true,
-                                    ) { showChangePassDialog = true }
-                                },
-                                onLoadSamples = viewModel::loadSampleItems,
-                                onLockNow = viewModel::lockVault,
-                                onWipeVault = viewModel::wipeVaultAndReset,
-                                contentPadding = padding,
-                            )
-                        }
-                        RootTab.BACKUP -> {
-                            BackupScreen(
-                                itemCount = state.items.size,
-                                lastBackupEpochMs = state.prefs.lastBackupEpochMs,
-                                pendingImport = state.pendingImport,
-                                isEncryptedBackupText = viewModel::isEncryptedBackupText,
-                                onRequestPassphraseGate = { title, subtitle, onVerified ->
-                                    viewModel.requestStepUp(
-                                        title = title,
-                                        subtitle = subtitle,
-                                        requirePassphraseOnly = true,
-                                        onVerified = onVerified,
-                                    )
-                                },
-                                onBuildExport = viewModel::buildExportContent,
-                                onMarkExported = viewModel::markBackupCompleted,
-                                onPreviewPlainImport = viewModel::previewPlainImport,
-                                onDecryptEncryptedImport = viewModel::decryptAndPreviewEncryptedImport,
-                                onCommitImport = viewModel::commitImport,
-                                onDismissImportPreview = viewModel::dismissImportPreview,
-                                onShowError = viewModel::showBanner,
-                                contentPadding = padding,
-                            )
-                        }
+                        RootTab.GENERATOR -> GeneratorScreen(
+                            onCopy = viewModel::copyText,
+                            onUseInLogin = { pw -> prefilledPassword = pw; creatingType = ItemType.LOGIN },
+                            contentPadding = padding,
+                        )
+                        RootTab.SECURITY -> SettingsScreen(
+                            prefs = state.prefs,
+                            audit = state.audit,
+                            hasBiometric = state.hasBiometricSlot,
+                            keySecurityLevel = state.keySecurityLevel,
+                            biometricReady = state.biometricCapability.isReady(),
+                            hasStepUpPin = state.hasStepUpPin,
+                            onFilterVaultByIds = { ids ->
+                                auditFilterIds = ids
+                                activeSection = null
+                                activeTab = RootTab.VAULT
+                            },
+                            onSetThemeMode = viewModel::setThemeMode,
+                            onSetPalette = viewModel::setPalette,
+                            onToggleBiometric = { enable ->
+                                if (enable) viewModel.enableBiometric(activity) else viewModel.disableBiometric()
+                            },
+                            onSetScreenshotBlock = viewModel::setBlockScreenshots,
+                            onSetClipboardClear = viewModel::setClipboardClear,
+                            onSetClipboardTimeout = viewModel::setClipboardTimeout,
+                            onSetAutoLock = viewModel::setAutoLock,
+                            onRequestSetStepUpPin = {
+                                viewModel.requestStepUp(
+                                    title = "Manage Reveal Lock PIN",
+                                    subtitle = "Verify identity before changing your 6-digit PIN",
+                                ) { showSetPinDialog = true }
+                            },
+                            onRequestRemoveStepUpPin = {
+                                viewModel.requestStepUp(
+                                    title = "Remove Reveal Lock PIN",
+                                    subtitle = "Verify identity to remove your 6-digit PIN",
+                                ) { viewModel.removeStepUpPin() }
+                            },
+                            onRequestChangePassphrase = {
+                                viewModel.requestStepUp(
+                                    title = "Verify Master Passphrase",
+                                    subtitle = "Confirm current passphrase before rotating your vault key",
+                                    requirePassphraseOnly = true,
+                                ) { showChangePassDialog = true }
+                            },
+                            onLoadSamples = viewModel::loadSampleItems,
+                            onLockNow = viewModel::lockVault,
+                            onWipeVault = viewModel::wipeVaultAndReset,
+                            contentPadding = padding,
+                        )
+                        RootTab.BACKUP -> BackupScreen(
+                            itemCount = state.items.size,
+                            lastBackupEpochMs = state.prefs.lastBackupEpochMs,
+                            pendingImport = state.pendingImport,
+                            isEncryptedBackupText = viewModel::isEncryptedBackupText,
+                            onRequestPassphraseGate = { title, subtitle, onVerified ->
+                                viewModel.requestStepUp(title, subtitle, requirePassphraseOnly = true, onVerified = onVerified)
+                            },
+                            onBuildExport = viewModel::buildExportContent,
+                            onMarkExported = viewModel::markBackupCompleted,
+                            onPreviewPlainImport = viewModel::previewPlainImport,
+                            onDecryptEncryptedImport = viewModel::decryptAndPreviewEncryptedImport,
+                            onCommitImport = viewModel::commitImport,
+                            onDismissImportPreview = viewModel::dismissImportPreview,
+                            onShowError = viewModel::showBanner,
+                            contentPadding = padding,
+                        )
                     }
                 }
 
                 if (addMenuExpanded) {
                     Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.28f))
-                            .clickable { addMenuExpanded = false },
+                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)).clickable { addMenuExpanded = false },
                     )
                 }
 
-                // Bottom 4-tab floating pill nav + colored expandable '+' FAB
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     AnimatedVisibility(
                         visible = addMenuExpanded && activeTab == RootTab.VAULT,
-                        enter = fadeIn() + scaleIn(ExpressiveMotion.fastSpatial(), initialScale = 0.85f),
-                        exit = fadeOut() + scaleOut(targetScale = 0.85f),
+                        enter = fadeIn(ExpressiveMotion.fastEffects()) + scaleIn(ExpressiveMotion.fastSpatial(), initialScale = 0.88f),
+                        exit = fadeOut(ExpressiveMotion.fastEffects()) + scaleOut(targetScale = 0.88f),
                     ) {
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (opt in addOptions) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(CircleShape)
                                         .background(opt.gradient.spec.brush())
                                         .clickable {
                                             addMenuExpanded = false
                                             creatingType = opt.type
                                         }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 16.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(opt.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(opt.label, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(opt.label, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -415,24 +431,29 @@ private fun UnlockedVaultShell(
                             destinations = navDestinations,
                             selected = activeTab,
                             onSelect = { tab ->
+                                if (tab == activeTab && tab == RootTab.VAULT && activeSection != null) {
+                                    activeSection = null
+                                }
                                 activeTab = tab
                                 addMenuExpanded = false
                                 if (tab != RootTab.VAULT) activeSection = null
                             },
-                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (activeTab == RootTab.VAULT) {
-                            FloatingActionButton(
-                                onClick = { addMenuExpanded = !addMenuExpanded },
-                                shape = CircleShape,
-                                containerColor = if (addMenuExpanded) YorhalGradient.CORAL.spec.start else YorhalGradient.IRIS.spec.start,
-                                contentColor = Color.White,
-                            ) {
-                                Icon(
-                                    if (addMenuExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                                    contentDescription = if (addMenuExpanded) "Close menu" else "Add item",
-                                )
-                            }
+                        FloatingActionButton(
+                            onClick = {
+                                if (activeTab != RootTab.VAULT) {
+                                    activeTab = RootTab.VAULT
+                                }
+                                addMenuExpanded = !addMenuExpanded
+                            },
+                            shape = if (addMenuExpanded) CircleShape else RoundedCornerShape(18.dp),
+                            containerColor = if (addMenuExpanded) Color(0xFFC23B4B) else Color(0xFF006D87),
+                            contentColor = Color.White,
+                        ) {
+                            Icon(
+                                if (addMenuExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
+                                contentDescription = if (addMenuExpanded) "Close menu" else "Add item",
+                            )
                         }
                     }
                 }
@@ -446,30 +467,12 @@ private fun UnlockedVaultShell(
             initialItem = editingItem,
             initialType = openEditorType,
             prefilledPassword = prefilledPassword,
-            onDismiss = {
-                editingItem = null
-                creatingType = null
-                prefilledPassword = null
-            },
-            onSave = { item ->
-                viewModel.upsertItem(item)
-                editingItem = null
-                creatingType = null
-                prefilledPassword = null
-            },
-            onDelete = { id ->
-                viewModel.deleteItemWithUndo(id)
-                editingItem = null
-                creatingType = null
-                prefilledPassword = null
-            },
+            onDismiss = { editingItem = null; creatingType = null; prefilledPassword = null },
+            onSave = { item -> viewModel.upsertItem(item); editingItem = null; creatingType = null; prefilledPassword = null },
+            onDelete = { id -> viewModel.deleteItemWithUndo(id); editingItem = null; creatingType = null; prefilledPassword = null },
             onCopy = viewModel::copyText,
             onUnlockSensitiveEdit = { onUnlocked ->
-                viewModel.requestStepUp(
-                    title = "Unlock CVV / PIN",
-                    subtitle = "Verify identity before viewing or editing",
-                    onVerified = onUnlocked,
-                )
+                viewModel.requestStepUp("Unlock CVV / PIN", "Verify identity before viewing or editing", onVerified = onUnlocked)
             },
         )
     }
@@ -489,11 +492,6 @@ private fun UnlockedVaultShell(
         )
     }
 
-    if (showSetPinDialog) {
-        SetStepUpPinDialog(onSave = viewModel::setStepUpPin, onDismiss = { showSetPinDialog = false })
-    }
-
-    if (showChangePassDialog) {
-        ChangePassphraseDialog(onSave = viewModel::changeMasterPassphrase, onDismiss = { showChangePassDialog = false })
-    }
+    if (showSetPinDialog) SetStepUpPinDialog(onSave = viewModel::setStepUpPin, onDismiss = { showSetPinDialog = false })
+    if (showChangePassDialog) ChangePassphraseDialog(onSave = viewModel::changeMasterPassphrase, onDismiss = { showChangePassDialog = false })
 }

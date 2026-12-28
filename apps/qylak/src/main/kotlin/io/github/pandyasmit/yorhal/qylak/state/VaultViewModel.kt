@@ -185,7 +185,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun showBanner(message: String) = _state.update { it.copy(bannerMessage = message) }
     fun clearAuthError() = _state.update { it.copy(authError = null) }
 
-    fun createVault(passphrase: CharArray, includeSamples: Boolean) {
+    fun createVault(passphrase: CharArray, onCreated: () -> Unit = {}) {
         if (passphrase.size < 8) {
             SecretZeroizer.wipe(passphrase)
             _state.update { it.copy(authError = "Use at least 8 characters for your master passphrase.") }
@@ -194,13 +194,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val gen = sessionGeneration
         _state.update { it.copy(busy = true, authError = null) }
         viewModelScope.launch {
-            val seedItems = if (includeSamples) VaultRepository.sampleItems() else emptyList()
             val result = withContext(Dispatchers.IO) {
-                val plain = VaultRepository.encodePayloadBytes(seedItems, stepUpPin = null)
+                val plain = VaultRepository.encodePayloadBytes(emptyList(), stepUpPin = null)
                 try {
                     val (env, dek) = EnvelopeCrypto.createEnvelope(QYLAK_SCHEMA, passphrase, plain)
                     repository.envelopeStore.save(env)
-                    Triple(env, dek, seedItems)
+                    env to dek
                 } finally {
                     SecretZeroizer.wipe(plain)
                     SecretZeroizer.wipe(passphrase)
@@ -217,14 +216,15 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     status = VaultStatus.Unlocked,
-                    items = result.third,
-                    audit = SecurityAudit.analyze(result.third),
+                    items = emptyList(),
+                    audit = SecurityAudit.analyze(emptyList()),
                     hasBiometricSlot = false,
                     hasStepUpPin = false,
                     busy = false,
-                    bannerMessage = if (includeSamples) "Vault ready with sample items" else "Encrypted vault created",
+                    bannerMessage = "Encrypted vault created",
                 )
             }
+            onCreated()
         }
     }
 
