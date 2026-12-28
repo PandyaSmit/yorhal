@@ -80,6 +80,7 @@ fun EditorBottomSheet(
     initialItem: VaultItem?,
     initialType: ItemType,
     prefilledPassword: String? = null,
+    skipStepUpWhenUnlocked: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (VaultItem) -> Unit,
     onDelete: (String) -> Unit,
@@ -116,7 +117,11 @@ fun EditorBottomSheet(
     var text by remember { mutableStateOf(initialItem?.text.orEmpty()) }
     var notes by remember { mutableStateOf(initialItem?.notes.orEmpty()) }
 
-    var sensitiveUnlocked by remember { mutableStateOf(isNew || (initialItem?.cvv.isNullOrBlank() && initialItem?.pin.isNullOrBlank())) }
+    var sensitiveUnlocked by remember(skipStepUpWhenUnlocked) {
+        mutableStateOf(
+            skipStepUpWhenUnlocked || isNew || (initialItem?.cvv.isNullOrBlank() && initialItem?.pin.isNullOrBlank()),
+        )
+    }
     var showHistory by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }

@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.pandyasmit.yorhal.qylak"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 6
-        versionName = "1.1.1"
+        versionCode = 7
+        versionName = "1.1.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -30,6 +30,10 @@ android {
         !releaseKeyAlias.isNullOrBlank() &&
         !releaseKeyPassword.isNullOrBlank() &&
         file(releaseStorePath).exists()
+    val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+    if (requireReleaseSigning && !hasReleaseKey) {
+        error("REQUIRE_RELEASE_SIGNING=true but YORHAL release keystore env vars are missing or keystore file does not exist.")
+    }
 
     signingConfigs {
         if (hasReleaseKey) {
@@ -50,7 +54,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Uses release keystore when env vars exist; falls back to debug signing for dev sideload APKs.
+            // Uses release keystore when env vars exist; falls back to debug signing for local dev sideloads only.
             signingConfig = if (hasReleaseKey) {
                 signingConfigs.getByName("release")
             } else {

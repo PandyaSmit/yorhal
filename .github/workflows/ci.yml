@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [development, main]
 
+permissions:
+  contents: read
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -37,7 +40,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Test pure-JVM core modules
         run: ./gradlew :core:crypto:test :core:storage:test --no-daemon --console=plain
@@ -53,15 +56,25 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Run Qylak unit tests
         run: ./gradlew :apps:qylak:testDebugUnitTest --no-daemon --console=plain
       - name: Build Qylak release APK
         run: ./gradlew :apps:qylak:assembleRelease --no-daemon --console=plain
-      - name: Verify zero network permissions
+      - name: Verify strict offline permission allowlist
         run: |
+          set -euo pipefail
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)
           PERMS=$("$AAPT2" dump permissions apps/qylak/build/outputs/apk/release/qylak-release.apk)
           echo "$PERMS"
-          ! echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"
+          ACTUAL=$(echo "$PERMS" | sed -n "s/^uses-permission: name='\(.*\)'$/\1/p" | sort -u)
+          ALLOWED=$'android.permission.HIDE_OVERLAY_WINDOWS\nandroid.permission.USE_BIOMETRIC\nandroid.permission.USE_FINGERPRINT\nio.github.pandyasmit.yorhal.qylak.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+          if [ "$ACTUAL" != "$ALLOWED" ]; then
+            echo "Unexpected permissions detected!"
+            echo "Actual:"
+            echo "$ACTUAL"
+            echo "Allowed:"
+            echo "$ALLOWED"
+            exit 1
+          fi

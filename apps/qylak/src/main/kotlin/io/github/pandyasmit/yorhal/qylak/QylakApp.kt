@@ -354,6 +354,7 @@ private fun UnlockedVaultShell(
                             onToggleBiometric = { enable ->
                                 if (enable) viewModel.enableBiometric(activity) else viewModel.disableBiometric()
                             },
+                            onSetSkipStepUpWhenUnlocked = viewModel::setSkipStepUpWhenUnlocked,
                             onSetScreenshotBlock = viewModel::setBlockScreenshots,
                             onSetClipboardClear = viewModel::setClipboardClear,
                             onSetClipboardTimeout = viewModel::setClipboardTimeout,
@@ -476,12 +477,17 @@ private fun UnlockedVaultShell(
             initialItem = editingItem,
             initialType = openEditorType,
             prefilledPassword = prefilledPassword,
+            skipStepUpWhenUnlocked = state.prefs.skipStepUpWhenUnlocked,
             onDismiss = { editingItem = null; creatingType = null; prefilledPassword = null },
             onSave = { item -> viewModel.upsertItem(item); editingItem = null; creatingType = null; prefilledPassword = null },
             onDelete = { id -> viewModel.deleteItemWithUndo(id); editingItem = null; creatingType = null; prefilledPassword = null },
             onCopy = viewModel::copyText,
             onUnlockSensitiveEdit = { onUnlocked ->
-                viewModel.requestStepUp("Unlock CVV / PIN", "Verify identity before viewing or editing", onVerified = onUnlocked)
+                if (state.prefs.skipStepUpWhenUnlocked) {
+                    onUnlocked()
+                } else {
+                    viewModel.requestStepUp("Unlock CVV / PIN", "Verify identity before viewing or editing", onVerified = onUnlocked)
+                }
             },
         )
     }

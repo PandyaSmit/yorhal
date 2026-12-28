@@ -1,5 +1,8 @@
 package io.github.pandyasmit.yorhal.qylak
 
+import io.github.pandyasmit.yorhal.core.design.theme.CornerStyle
+import io.github.pandyasmit.yorhal.core.design.theme.HomeSectionsLayout
+import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 import io.github.pandyasmit.yorhal.qylak.crypto.GeneratorConfig
 import io.github.pandyasmit.yorhal.qylak.crypto.GeneratorMode
 import io.github.pandyasmit.yorhal.qylak.crypto.PasswordGenerator
@@ -7,6 +10,8 @@ import io.github.pandyasmit.yorhal.qylak.crypto.SecurityAudit
 import io.github.pandyasmit.yorhal.qylak.crypto.TotpGenerator
 import io.github.pandyasmit.yorhal.qylak.data.InteropCodecs
 import io.github.pandyasmit.yorhal.qylak.data.VaultRepository
+import io.github.pandyasmit.yorhal.qylak.model.AppPrefs
+import io.github.pandyasmit.yorhal.qylak.model.CardHelpers
 import io.github.pandyasmit.yorhal.qylak.model.ConflictMode
 import io.github.pandyasmit.yorhal.qylak.model.ItemType
 import io.github.pandyasmit.yorhal.qylak.model.VaultItem
@@ -52,7 +57,7 @@ class QylakV1Test {
         assertEquals("287082", codeAt59!!.code)
         assertEquals("287 082", codeAt59.formatted)
 
-        val uri = "otpauth://totp/Example:smit@example.com?secret=$secret&digits=6&period=30"
+        val uri = "otpauth://totp/Example:user@example.com?secret=$secret&digits=6&period=30"
         assertEquals("287082", TotpGenerator.generate(uri, epochSeconds = 59L)?.code)
     }
 
@@ -76,7 +81,7 @@ class QylakV1Test {
     @Test
     fun bitwardenJsonRoundTripAndFormulaInjectionGuard() {
         val items = listOf(
-            VaultItem(id = "l1", type = ItemType.LOGIN, site = "=SUM(A1)", url = "https://example.com", username = "smit", password = "Strong!Password1", totpSecret = "JBSWY3DPEHPK3PXP"),
+            VaultItem(id = "l1", type = ItemType.LOGIN, site = "=SUM(A1)", url = "https://example.com", username = "user", password = "Strong!Password1", totpSecret = "JBSWY3DPEHPK3PXP"),
             VaultItem(id = "c1", type = ItemType.CARD, nickname = "Visa", number = "4532 0151 1283 0366", last4 = "0366", expiry = "08/29", cvv = "123", network = "Visa"),
         )
         val bw = InteropCodecs.exportBitwardenJson(items)
@@ -98,15 +103,15 @@ class QylakV1Test {
                 type = ItemType.LOGIN,
                 site = "GitHub",
                 url = "https://github.com/login",
-                username = "smit@example.com",
+                username = "user@example.com",
                 password = "old",
                 updatedAt = "2026-01-01T00:00:00Z",
             ),
         )
         val csv = """
             name,url,username,password,note
-            GitHub,https://github.com,smit@example.com,newPass123!,updated
-            Reddit,android://hash@com.reddit.frontpage/,smit,redditPass,mobile
+            GitHub,https://github.com,user@example.com,newPass123!,updated
+            Reddit,android://hash@com.reddit.frontpage/,user,redditPass,mobile
         """.trimIndent()
 
         val preview = VaultRepository.parseAnyImportPreview("Passwords.csv", csv, existing)
@@ -133,5 +138,39 @@ class QylakV1Test {
         assertEquals("JBSWY3DPEHPK3PXP", decoded.totpSecret)
         assertEquals(listOf("prev-1", "prev-2"), decoded.passwordHistory)
         assertFalse(decoded.matchesQuery("prev-1"))
+    }
+
+    @Test
+    fun appPrefsDefaultsStayHardened() {
+        val defaults = AppPrefs()
+        assertFalse(defaults.skipStepUpWhenUnlocked)
+        assertTrue(defaults.blockScreenshots)
+        assertTrue(defaults.clipboardClear)
+        assertTrue(defaults.semanticSignals)
+        assertFalse(defaults.scanlines)
+        assertEquals(TacticalTheme.MONO, defaults.tacticalTheme)
+        assertEquals(CornerStyle.CHAMFER, defaults.cornerStyle)
+        assertEquals(HomeSectionsLayout.COMPACT, defaults.homeSectionsLayout)
+    }
+
+    @Test
+    fun layoutCornerAndThemeKeysParseBackwardsCompatibly() {
+        assertEquals(HomeSectionsLayout.COMPACT, HomeSectionsLayout.fromKey("compact"))
+        assertEquals(HomeSectionsLayout.COMPACT, HomeSectionsLayout.fromKey("chips"))
+        assertEquals(HomeSectionsLayout.GRID, HomeSectionsLayout.fromKey("grid"))
+        assertEquals(HomeSectionsLayout.GRID, HomeSectionsLayout.fromKey("bento"))
+        assertEquals(TacticalTheme.OCEAN, TacticalTheme.fromKey("ocean"))
+        assertEquals(CornerStyle.CRISP, CornerStyle.fromKey("crisp"))
+        assertEquals("SHARP", CornerStyle.CRISP.label)
+        assertEquals("ROUNDED", CornerStyle.TECH.label)
+    }
+
+    @Test
+    fun cardExpiryHelperFlagsExpiredAndSoonCards() {
+        val today = YearMonth.of(2026, 12)
+        assertTrue(CardHelpers.isExpiringSoonOrExpired("11/26", today))
+        assertTrue(CardHelpers.isExpiringSoonOrExpired("02/27", today))
+        assertFalse(CardHelpers.isExpiringSoonOrExpired("03/27", today))
+        assertFalse(CardHelpers.isExpiringSoonOrExpired("bad", today))
     }
 }

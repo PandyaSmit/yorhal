@@ -805,6 +805,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissStepUp() = _state.update { it.copy(pendingStepUp = null) }
 
     fun revealAfterStepUp(itemId: String, field: SensitiveField) {
+        if (_state.value.prefs.skipStepUpWhenUnlocked) {
+            startRevealCountdown(itemId, field)
+            return
+        }
         val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
         requestStepUp("Reveal $fieldLabel", "Confirm identity to show this $fieldLabel for ${PIN_REVEAL_SECONDS}s") {
             startRevealCountdown(itemId, field)
@@ -813,6 +817,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun copySensitiveAfterStepUp(itemId: String, field: SensitiveField, value: String) {
         val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
+        if (_state.value.prefs.skipStepUpWhenUnlocked) {
+            copyText(fieldLabel, value, sensitive = true)
+            startRevealCountdown(itemId, field)
+            return
+        }
         requestStepUp("Copy $fieldLabel", "Confirm identity to copy this $fieldLabel") {
             copyText(fieldLabel, value, sensitive = true)
             startRevealCountdown(itemId, field)
@@ -979,6 +988,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun setScanlines(enabled: Boolean) = updatePrefs { it.copy(scanlines = enabled) }
     fun setHomeSectionsLayout(layout: HomeSectionsLayout) = updatePrefs { it.copy(homeSectionsLayout = layout) }
     fun setBlockScreenshots(enabled: Boolean) = updatePrefs { it.copy(blockScreenshots = enabled) }
+    fun setSkipStepUpWhenUnlocked(enabled: Boolean) = updatePrefs { it.copy(skipStepUpWhenUnlocked = enabled) }
     fun setClipboardClear(enabled: Boolean) = updatePrefs { it.copy(clipboardClear = enabled) }
     fun setClipboardTimeout(seconds: Int) = updatePrefs { it.copy(clipboardTimeoutSec = seconds.coerceIn(15, 120)) }
     fun setAutoLock(option: AutoLockOption) = updatePrefs { it.copy(autoLock = option) }

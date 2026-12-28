@@ -74,6 +74,7 @@ class VaultRepository(
             homeSectionsLayout = HomeSectionsLayout.fromKey(o.optCleanString("homeSectionsLayout")),
             dynamicColor = o.optBoolean("dynamicColor", false),
             blockScreenshots = o.optBoolean("blockScreenshots", true),
+            skipStepUpWhenUnlocked = o.optBoolean("skipStepUpWhenUnlocked", false),
             clipboardClear = o.optBoolean("clipboardClear", true),
             clipboardTimeoutSec = o.optInt("clipboardTimeoutSec", 45).coerceIn(15, 120),
             autoLock = AutoLockOption.fromKey(o.optCleanString("autoLock")),
@@ -106,6 +107,7 @@ class VaultRepository(
             .put("homeSectionsLayout", prefs.homeSectionsLayout.key)
             .put("dynamicColor", prefs.dynamicColor)
             .put("blockScreenshots", prefs.blockScreenshots)
+            .put("skipStepUpWhenUnlocked", prefs.skipStepUpWhenUnlocked)
             .put("clipboardClear", prefs.clipboardClear)
             .put("clipboardTimeoutSec", prefs.clipboardTimeoutSec)
             .put("autoLock", prefs.autoLock.key)
@@ -545,7 +547,7 @@ class VaultRepository(
                     pin = "7391",
                     bankKey = "hdfc",
                     cardTier = "signature",
-                    name = "Smit Pandya",
+                    name = "Alex Carter",
                     billDate = "5",
                     dueDate = "25",
                     notes = "Sample card · Lounge 2x/quarter",

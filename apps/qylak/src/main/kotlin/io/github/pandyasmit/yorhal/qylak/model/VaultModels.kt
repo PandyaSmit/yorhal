@@ -101,6 +101,7 @@ data class AppPrefs(
     val homeSectionsLayout: HomeSectionsLayout = HomeSectionsLayout.COMPACT,
     val dynamicColor: Boolean = false,
     val blockScreenshots: Boolean = true,
+    val skipStepUpWhenUnlocked: Boolean = false,
     val clipboardClear: Boolean = true,
     val clipboardTimeoutSec: Int = 45,
     val autoLock: AutoLockOption = AutoLockOption.MIN_1,

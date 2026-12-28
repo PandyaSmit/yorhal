@@ -98,6 +98,7 @@ fun SettingsScreen(
     onSetScanlines: (Boolean) -> Unit,
     onSetHomeSectionsLayout: (HomeSectionsLayout) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
+    onSetSkipStepUpWhenUnlocked: (Boolean) -> Unit,
     onSetScreenshotBlock: (Boolean) -> Unit,
     onSetClipboardClear: (Boolean) -> Unit,
     onSetClipboardTimeout: (Int) -> Unit,
@@ -174,7 +175,7 @@ fun SettingsScreen(
                             color = t.text,
                         )
                         Text(
-                            text = "QYLAK v1.1.1 · PRIVATE & LOCAL",
+                            text = "QYLAK v1.1.2 · PRIVATE & LOCAL",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
                             letterSpacing = 0.8.sp,
@@ -401,6 +402,21 @@ fun SettingsScreen(
                             )
                         }
                         TacticalSwitch(checked = hasBiometric, enabled = biometricReady || hasBiometric, onCheckedChange = onToggleBiometric)
+                    }
+
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text("Skip verification while unlocked", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = t.text)
+                            Text(
+                                "View, copy & edit CVVs and PINs directly once the app is open",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.5.sp,
+                                color = t.textDim,
+                            )
+                        }
+                        TacticalSwitch(checked = prefs.skipStepUpWhenUnlocked, onCheckedChange = onSetSkipStepUpWhenUnlocked)
                     }
 
                     Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
