@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pandyasmit.yorhal.core.design.motion.ExpressiveMotion
 import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalExtraColors
+import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
+import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 import io.github.pandyasmit.yorhal.core.design.theme.YorhalGradient
 import io.github.pandyasmit.yorhal.core.design.theme.tabular
 import kotlinx.coroutines.Job
@@ -171,9 +173,21 @@ fun YorhalBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val t = LocalYorhalTactical.current
+    val useOceanColors = t.theme == TacticalTheme.OCEAN
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, ExpressiveMotion.fastSpatial(), label = "bentoScale")
+
+    val tileStart = if (useOceanColors) startColor else t.bgSurface2
+    val tileEnd = if (useOceanColors) endColor else t.bgSurface
+    val contentFg = if (useOceanColors) Color.White else t.text
+    val subFg = if (useOceanColors) Color.White.copy(alpha = 0.86f) else t.textMuted
+    val iconBg = if (useOceanColors) Color.White.copy(alpha = 0.22f) else t.accentSoft
+    val iconFg = if (useOceanColors) Color.White else t.accent
+    val iconBorder = if (useOceanColors) Color.Transparent else t.accentBorder
+    val tileBorder = if (useOceanColors) Color.Transparent else t.borderStrong
+    val circleColor = if (useOceanColors) Color.White.copy(alpha = 0.11f) else t.accent.copy(alpha = 0.08f)
 
     Surface(
         modifier = modifier
@@ -182,82 +196,82 @@ fun YorhalBentoTile(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
-        shape = RoundedCornerShape(24.dp),
-        color = startColor,
-        contentColor = Color.White,
-        shadowElevation = 2.dp,
+            }
+            .then(if (!useOceanColors) Modifier.border(1.dp, tileBorder, t.cardShape) else Modifier),
+        shape = t.cardShape,
+        color = tileStart,
+        contentColor = contentFg,
+        shadowElevation = if (useOceanColors) 2.dp else 0.dp,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
                     interactionSource = interaction,
-                    indication = ripple(color = Color.White),
+                    indication = ripple(color = iconFg),
                     onClick = onClick,
                 ),
         ) {
-            // Draw gradient inside an unconditional Canvas on every tile so plain tiles
-            // (Cards, PINs, Notes) and circle-accented tiles share the exact same render path.
             Canvas(Modifier.matchParentSize()) {
                 drawRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(startColor, endColor),
+                        colors = listOf(tileStart, tileEnd),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height),
                     ),
                 )
                 if (subtleCornerCircle) {
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.11f),
+                        color = circleColor,
                         radius = size.height * 0.56f,
                         center = Offset(size.width * 0.94f, size.height * 0.10f),
                     )
                 }
             }
-        Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxSize().padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color.White.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(t.chipShape)
+                            .background(iconBg, t.chipShape)
+                            .then(if (!useOceanColors) Modifier.border(1.dp, iconBorder, t.chipShape) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = iconFg, modifier = Modifier.size(19.dp))
+                    }
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.headlineSmall.tabular(),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = contentFg,
+                    )
                 }
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.headlineSmall.tabular(),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = contentFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = subFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.86f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
         }
     }
 }

@@ -14,7 +14,10 @@ import io.github.pandyasmit.yorhal.core.crypto.android.BiometricCapability
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricKeystoreHelper
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricResult
 import io.github.pandyasmit.yorhal.core.crypto.android.KeySecurityLevel
+import io.github.pandyasmit.yorhal.core.design.theme.CornerStyle
+import io.github.pandyasmit.yorhal.core.design.theme.HomeSectionsLayout
 import io.github.pandyasmit.yorhal.core.design.theme.SeedPalette
+import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 import io.github.pandyasmit.yorhal.core.design.theme.ThemeMode
 import io.github.pandyasmit.yorhal.core.storage.EnvelopeLoadResult
 import io.github.pandyasmit.yorhal.core.storage.LockoutPolicy
@@ -30,6 +33,7 @@ import io.github.pandyasmit.yorhal.qylak.model.ConflictMode
 import io.github.pandyasmit.yorhal.qylak.model.ExportFormat
 import io.github.pandyasmit.yorhal.qylak.model.ItemType
 import io.github.pandyasmit.yorhal.qylak.model.MergePreview
+import io.github.pandyasmit.yorhal.qylak.model.PIN_REVEAL_SECONDS
 import io.github.pandyasmit.yorhal.qylak.model.QYLAK_SCHEMA
 import io.github.pandyasmit.yorhal.qylak.model.QYLAK_STEP_UP_PIN_DOMAIN
 import io.github.pandyasmit.yorhal.qylak.model.SensitiveField
@@ -802,7 +806,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun revealAfterStepUp(itemId: String, field: SensitiveField) {
         val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
-        requestStepUp("Reveal $fieldLabel", "Confirm identity to show this $fieldLabel for 20s") {
+        requestStepUp("Reveal $fieldLabel", "Confirm identity to show this $fieldLabel for ${PIN_REVEAL_SECONDS}s") {
             startRevealCountdown(itemId, field)
         }
     }
@@ -824,7 +828,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private fun startRevealCountdown(itemId: String, field: SensitiveField) {
         revealTimerJob?.cancel()
         revealTimerJob = viewModelScope.launch {
-            for (remaining in 20 downTo 1) {
+            for (remaining in PIN_REVEAL_SECONDS downTo 1) {
                 _state.update { it.copy(revealed = RevealedSecret(itemId, field, remaining)) }
                 delay(1000L)
             }
@@ -969,6 +973,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: ThemeMode) = updatePrefs { it.copy(themeMode = mode) }
     fun setPalette(palette: SeedPalette) = updatePrefs { it.copy(palette = palette) }
+    fun setTacticalTheme(theme: TacticalTheme) = updatePrefs { it.copy(tacticalTheme = theme) }
+    fun setCornerStyle(style: CornerStyle) = updatePrefs { it.copy(cornerStyle = style) }
+    fun setSemanticSignals(enabled: Boolean) = updatePrefs { it.copy(semanticSignals = enabled) }
+    fun setScanlines(enabled: Boolean) = updatePrefs { it.copy(scanlines = enabled) }
+    fun setHomeSectionsLayout(layout: HomeSectionsLayout) = updatePrefs { it.copy(homeSectionsLayout = layout) }
     fun setBlockScreenshots(enabled: Boolean) = updatePrefs { it.copy(blockScreenshots = enabled) }
     fun setClipboardClear(enabled: Boolean) = updatePrefs { it.copy(clipboardClear = enabled) }
     fun setClipboardTimeout(seconds: Int) = updatePrefs { it.copy(clipboardTimeoutSec = seconds.coerceIn(15, 120)) }

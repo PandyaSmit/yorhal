@@ -6,7 +6,10 @@ import io.github.pandyasmit.yorhal.core.crypto.EnvelopeCrypto
 import io.github.pandyasmit.yorhal.core.crypto.JsonDepthGuard
 import io.github.pandyasmit.yorhal.core.crypto.SecretZeroizer
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricKeystoreHelper
+import io.github.pandyasmit.yorhal.core.design.theme.CornerStyle
+import io.github.pandyasmit.yorhal.core.design.theme.HomeSectionsLayout
 import io.github.pandyasmit.yorhal.core.design.theme.SeedPalette
+import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 import io.github.pandyasmit.yorhal.core.design.theme.ThemeMode
 import io.github.pandyasmit.yorhal.core.storage.EnvelopeFileStore
 import io.github.pandyasmit.yorhal.core.storage.EnvelopeLoadResult
@@ -64,6 +67,11 @@ class VaultRepository(
         return AppPrefs(
             themeMode = ThemeMode.fromKey(o.optCleanString("themeMode")),
             palette = SeedPalette.fromKey(o.optCleanString("palette")),
+            tacticalTheme = TacticalTheme.fromKey(o.optCleanString("tacticalTheme")),
+            cornerStyle = CornerStyle.fromKey(o.optCleanString("cornerStyle")),
+            semanticSignals = o.optBoolean("semanticSignals", true),
+            scanlines = o.optBoolean("scanlines", false),
+            homeSectionsLayout = HomeSectionsLayout.fromKey(o.optCleanString("homeSectionsLayout")),
             dynamicColor = o.optBoolean("dynamicColor", false),
             blockScreenshots = o.optBoolean("blockScreenshots", true),
             clipboardClear = o.optBoolean("clipboardClear", true),
@@ -91,6 +99,11 @@ class VaultRepository(
         val o = JSONObject()
             .put("themeMode", prefs.themeMode.key)
             .put("palette", prefs.palette.key)
+            .put("tacticalTheme", prefs.tacticalTheme.key)
+            .put("cornerStyle", prefs.cornerStyle.key)
+            .put("semanticSignals", prefs.semanticSignals)
+            .put("scanlines", prefs.scanlines)
+            .put("homeSectionsLayout", prefs.homeSectionsLayout.key)
             .put("dynamicColor", prefs.dynamicColor)
             .put("blockScreenshots", prefs.blockScreenshots)
             .put("clipboardClear", prefs.clipboardClear)

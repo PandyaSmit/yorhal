@@ -1,8 +1,7 @@
 package io.github.pandyasmit.yorhal.qylak.ui.generator
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,51 +9,42 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.pandyasmit.yorhal.core.design.components.YorhalFrostedPill
-import io.github.pandyasmit.yorhal.core.design.motion.ExpressiveMotion
-import io.github.pandyasmit.yorhal.core.design.motion.expressiveEntrance
-import io.github.pandyasmit.yorhal.core.design.theme.tabular
-import io.github.pandyasmit.yorhal.core.design.theme.tabularMono
+import io.github.pandyasmit.yorhal.core.design.components.TacticalBadge
+import io.github.pandyasmit.yorhal.core.design.components.TacticalButton
+import io.github.pandyasmit.yorhal.core.design.components.TacticalCard
+import io.github.pandyasmit.yorhal.core.design.components.TacticalChip
+import io.github.pandyasmit.yorhal.core.design.components.TacticalSegmentBar
+import io.github.pandyasmit.yorhal.core.design.components.TacticalTone
+import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 import io.github.pandyasmit.yorhal.qylak.crypto.GeneratorConfig
 import io.github.pandyasmit.yorhal.qylak.crypto.GeneratorMode
 import io.github.pandyasmit.yorhal.qylak.crypto.PasswordGenerator
@@ -68,36 +58,32 @@ fun GeneratorScreen(
     onUseInLogin: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    val t = LocalYorhalTactical.current
     val haptics = LocalHapticFeedback.current
     var config by remember { mutableStateOf(GeneratorConfig()) }
     var secret by remember { mutableStateOf(PasswordGenerator.generate(config)) }
-    var diceAngle by remember { mutableFloatStateOf(0f) }
-
-    val spin by animateFloatAsState(diceAngle, ExpressiveMotion.defaultSpatial(), label = "diceSpin")
 
     fun regenerate(next: GeneratorConfig = config) {
         config = next
         secret = PasswordGenerator.generate(next)
-        diceAngle += 360f
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
-    val (targetStart, targetEnd) = when (secret.strength) {
-        PasswordStrength.WEAK -> Color(0xFFB3261E) to Color(0xFFD9534F)
-        PasswordStrength.FAIR -> Color(0xFFAD5200) to Color(0xFFD97E18)
-        PasswordStrength.STRONG -> Color(0xFF006D87) to Color(0xFF1A8FAD)
-        PasswordStrength.EXCELLENT -> Color(0xFF0D755C) to Color(0xFF1E9B7D)
+    val tone = when (secret.strength) {
+        PasswordStrength.WEAK -> TacticalTone.ERR
+        PasswordStrength.FAIR -> TacticalTone.WARN
+        PasswordStrength.STRONG -> TacticalTone.INFO
+        PasswordStrength.EXCELLENT -> TacticalTone.OK
     }
-    val heroStart by animateColorAsState(targetStart, ExpressiveMotion.defaultEffects(), label = "genS")
-    val heroEnd by animateColorAsState(targetEnd, ExpressiveMotion.defaultEffects(), label = "genE")
+    val activeSegs = ((secret.entropyBits / 128f) * 15f).toInt().coerceIn(1, 15)
 
-    val styledSecret: AnnotatedString = remember(secret.value) {
+    val styledSecret: AnnotatedString = remember(secret.value, t.accent, t.warn, t.text) {
         buildAnnotatedString {
             for (ch in secret.value) {
                 val color = when {
-                    ch.isDigit() -> Color(0xFFFFE57F)
-                    !ch.isLetterOrDigit() -> Color(0xFFA7FFEB)
-                    else -> Color.White
+                    ch.isDigit() -> t.accent
+                    !ch.isLetterOrDigit() -> t.warn
+                    else -> t.text
                 }
                 withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) { append(ch) }
             }
@@ -107,154 +93,187 @@ fun GeneratorScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 120.dp,
+            start = 14.dp,
+            end = 14.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            Column(Modifier.expressiveEntrance(0)) {
-                Text("Generator", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
-                Text("Offline SecureRandom · zero telemetry", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item(key = "gen_hdr") {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(
+                            text = "GENERATOR",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 2.4.sp,
+                            color = t.text,
+                        )
+                        Text(
+                            text = "RANDOM & OFFLINE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.8.sp,
+                            color = t.textDim,
+                        )
+                    }
+                    TacticalBadge(secret.strength.label, tone = tone)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
             }
         }
 
-        // Strength-reactive gradient hero card
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .expressiveEntrance(1)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Brush.linearGradient(listOf(heroStart, heroEnd)))
-                    .padding(20.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Output well + 15-segment entropy bar
+        item(key = "gen_output") {
+            TacticalCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("ENTROPY OUTPUT", fontFamily = FontFamily.Monospace, fontSize = 9.sp, letterSpacing = 1.sp, color = t.textDim)
                         Text(
-                            text = "${secret.strength.label} · ${secret.entropyBits} bits",
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = Color.White.copy(alpha = 0.92f),
+                            text = "${secret.entropyBits} BITS",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = when (tone) {
+                                TacticalTone.OK -> t.ok
+                                TacticalTone.WARN -> t.warn
+                                TacticalTone.ERR -> t.err
+                                TacticalTone.INFO -> t.info
+                                else -> t.accent
+                            },
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (i in 1..4) {
-                                Box(
-                                    Modifier
-                                        .size(width = 18.dp, height = 6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(if (i <= secret.strength.bars) Color.White else Color.White.copy(alpha = 0.25f)),
-                                )
-                            }
-                        }
                     }
 
-                    Text(
-                        text = styledSecret,
-                        style = MaterialTheme.typography.headlineSmall.tabularMono(),
-                        lineHeight = 30.sp,
-                        letterSpacing = 0.8.sp,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(t.bgInset, t.chipShape)
+                            .border(1.dp, t.borderStrong, t.chipShape)
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = styledSecret,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 18.sp,
+                            lineHeight = 25.sp,
+                            letterSpacing = 1.sp,
+                        )
+                    }
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        YorhalFrostedPill(
-                            label = "Regenerate",
-                            icon = Icons.Rounded.Casino,
+                    TacticalSegmentBar(activeCount = activeSegs, totalCount = 15, tone = tone)
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TacticalButton(
+                            text = "REGEN",
+                            leadingIcon = Icons.Rounded.Casino,
                             onClick = { regenerate() },
-                            modifier = Modifier.rotate(0f),
+                            modifier = Modifier.weight(1f),
                         )
-                        YorhalFrostedPill(
-                            label = "Copy",
-                            icon = Icons.Rounded.ContentCopy,
-                            morphOnCopy = true,
+                        TacticalButton(
+                            text = "COPY",
+                            leadingIcon = Icons.Rounded.ContentCopy,
+                            tone = TacticalTone.PRIMARY,
                             onClick = { onCopy("Generated password", secret.value, true) },
+                            modifier = Modifier.weight(1f),
                         )
-                        YorhalFrostedPill(
-                            label = "Use in Login",
-                            icon = Icons.Rounded.VpnKey,
+                        TacticalButton(
+                            text = "USE LOGIN",
+                            leadingIcon = Icons.Rounded.VpnKey,
                             onClick = { onUseInLogin(secret.value) },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
         }
 
-        // Mode switcher
-        item {
-            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().expressiveEntrance(2)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Mode & parameters
+        item(key = "gen_config") {
+            TacticalCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (mode in GeneratorMode.entries) {
-                            FilterChip(
+                            val label = when (mode) {
+                                GeneratorMode.RANDOM -> "RANDOM"
+                                GeneratorMode.PASSPHRASE -> "WORDS"
+                                GeneratorMode.PIN -> "PIN"
+                            }
+                            TacticalChip(
+                                label = label,
                                 selected = config.mode == mode,
                                 onClick = { regenerate(config.copy(mode = mode)) },
-                                label = { Text(mode.label) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
 
+                    val sliderColors = SliderDefaults.colors(
+                        thumbColor = t.accent,
+                        activeTrackColor = t.accent,
+                        inactiveTrackColor = t.borderStrong,
+                    )
+
                     when (config.mode) {
                         GeneratorMode.RANDOM -> {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Length", style = MaterialTheme.typography.titleMedium)
-                                Text("${config.length} chars", style = MaterialTheme.typography.titleMedium.tabular(), color = MaterialTheme.colorScheme.primary)
+                                Text("LENGTH", fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.sp, color = t.textDim)
+                                Text("${config.length} CHARS", fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.accent)
                             }
                             Slider(
                                 value = config.length.toFloat(),
                                 onValueChange = { regenerate(config.copy(length = it.roundToInt())) },
                                 valueRange = 8f..64f,
                                 steps = 55,
+                                colors = sliderColors,
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(config.includeUpper, { regenerate(config.copy(includeUpper = !config.includeUpper)) }, { Text("A-Z") })
-                                FilterChip(config.includeLower, { regenerate(config.copy(includeLower = !config.includeLower)) }, { Text("a-z") })
-                                FilterChip(config.includeDigits, { regenerate(config.copy(includeDigits = !config.includeDigits)) }, { Text("0-9") })
-                                FilterChip(config.includeSymbols, { regenerate(config.copy(includeSymbols = !config.includeSymbols)) }, { Text("!@#") })
-                                FilterChip(config.avoidAmbiguous, { regenerate(config.copy(avoidAmbiguous = !config.avoidAmbiguous)) }, { Text("No O/0/l/1") })
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TacticalChip("A-Z", config.includeUpper, { regenerate(config.copy(includeUpper = !config.includeUpper)) })
+                                TacticalChip("a-z", config.includeLower, { regenerate(config.copy(includeLower = !config.includeLower)) })
+                                TacticalChip("0-9", config.includeDigits, { regenerate(config.copy(includeDigits = !config.includeDigits)) })
+                                TacticalChip("!@#", config.includeSymbols, { regenerate(config.copy(includeSymbols = !config.includeSymbols)) })
+                                TacticalChip("NO O/0/l/1", config.avoidAmbiguous, { regenerate(config.copy(avoidAmbiguous = !config.avoidAmbiguous)) })
                             }
                         }
                         GeneratorMode.PASSPHRASE -> {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Words", style = MaterialTheme.typography.titleMedium)
-                                Text("${config.wordCount} words", style = MaterialTheme.typography.titleMedium.tabular(), color = MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("WORDS", fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.sp, color = t.textDim)
+                                Text("${config.wordCount} WORDS", fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.accent)
                             }
                             Slider(
                                 value = config.wordCount.toFloat(),
                                 onValueChange = { regenerate(config.copy(wordCount = it.roundToInt())) },
                                 valueRange = 4f..8f,
                                 steps = 3,
+                                colors = sliderColors,
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(config.capitalizeWords, { regenerate(config.copy(capitalizeWords = !config.capitalizeWords)) }, { Text("Capitalize") })
-                                FilterChip(config.includeWordNumber, { regenerate(config.copy(includeWordNumber = !config.includeWordNumber)) }, { Text("+ Number") })
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TacticalChip("CAPS", config.capitalizeWords, { regenerate(config.copy(capitalizeWords = !config.capitalizeWords)) })
+                                TacticalChip("+ NUM", config.includeWordNumber, { regenerate(config.copy(includeWordNumber = !config.includeWordNumber)) })
                                 for (sep in listOf("-", ".", "_")) {
-                                    FilterChip(config.separator == sep, { regenerate(config.copy(separator = sep)) }, { Text("Sep: \"$sep\"") })
+                                    TacticalChip("SEP '$sep'", config.separator == sep, { regenerate(config.copy(separator = sep)) })
                                 }
                             }
                         }
                         GeneratorMode.PIN -> {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Digits", style = MaterialTheme.typography.titleMedium)
-                                Text("${config.pinLength} digits", style = MaterialTheme.typography.titleMedium.tabular(), color = MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("DIGITS", fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.sp, color = t.textDim)
+                                Text("${config.pinLength} DIGITS", fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.accent)
                             }
                             Slider(
                                 value = config.pinLength.toFloat(),
                                 onValueChange = { regenerate(config.copy(pinLength = it.roundToInt())) },
                                 valueRange = 4f..12f,
                                 steps = 7,
+                                colors = sliderColors,
                             )
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Casino, null, modifier = Modifier.size(18.dp).rotate(spin), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Tap Regenerate or adjust sliders for fresh entropy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

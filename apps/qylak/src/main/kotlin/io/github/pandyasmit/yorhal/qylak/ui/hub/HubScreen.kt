@@ -1,9 +1,9 @@
 package io.github.pandyasmit.yorhal.qylak.ui.hub
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,51 +17,57 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Pin
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.pandyasmit.yorhal.core.design.components.TacticalBadge
+import io.github.pandyasmit.yorhal.core.design.components.TacticalButton
+import io.github.pandyasmit.yorhal.core.design.components.TacticalCard
+import io.github.pandyasmit.yorhal.core.design.components.TacticalChip
+import io.github.pandyasmit.yorhal.core.design.components.TacticalHeaderIconButton
+import io.github.pandyasmit.yorhal.core.design.components.TacticalItemRow
+import io.github.pandyasmit.yorhal.core.design.components.TacticalSectionHeader
+import io.github.pandyasmit.yorhal.core.design.components.TacticalTone
 import io.github.pandyasmit.yorhal.core.design.components.YorhalBentoTile
-import io.github.pandyasmit.yorhal.core.design.components.YorhalEmptyStateCard
-import io.github.pandyasmit.yorhal.core.design.components.YorhalGradientIconTile
-import io.github.pandyasmit.yorhal.core.design.components.YorhalSearchPill
-import io.github.pandyasmit.yorhal.core.design.components.YorhalSectionHeader
-import io.github.pandyasmit.yorhal.core.design.theme.YorhalGradient
-import io.github.pandyasmit.yorhal.core.design.theme.tabular
+import io.github.pandyasmit.yorhal.core.design.theme.HomeSectionsLayout
+import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 import io.github.pandyasmit.yorhal.qylak.crypto.VaultAuditReport
 import io.github.pandyasmit.yorhal.qylak.model.CardBranding
 import io.github.pandyasmit.yorhal.qylak.model.ItemType
 import io.github.pandyasmit.yorhal.qylak.model.VaultItem
 import io.github.pandyasmit.yorhal.qylak.model.VaultSection
 import io.github.pandyasmit.yorhal.qylak.state.ClipboardCountdown
-import io.github.pandyasmit.yorhal.qylak.ui.auth.QylakBrandEmblem
+import io.github.pandyasmit.yorhal.qylak.ui.components.TotpLiveChip
 
 private data class BentoTileSpec(
     val section: VaultSection,
@@ -80,11 +86,13 @@ fun HubScreen(
     query: String,
     auditFilterIds: Set<String>?,
     clipboardCountdown: ClipboardCountdown?,
+    homeSectionsLayout: HomeSectionsLayout,
     hasStepUpPin: Boolean,
     hasBiometric: Boolean,
     onQueryChange: (String) -> Unit,
     onClearAuditFilter: () -> Unit,
     onClearClipboard: () -> Unit,
+    onCopy: (String, String, Boolean) -> Unit,
     onOpenSection: (VaultSection) -> Unit,
     onOpenItem: (VaultItem) -> Unit,
     onAddFirstItem: () -> Unit,
@@ -93,7 +101,9 @@ fun HubScreen(
     onLockNow: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val t = LocalYorhalTactical.current
+    var chipFilter by remember { mutableStateOf("ALL") }
+
     val cards = remember(items) { items.filter { it.type == ItemType.CARD } }
     val logins = remember(items) { items.filter { it.type == ItemType.LOGIN } }
     val standalonePins = remember(items) { items.filter { it.type == ItemType.PIN } }
@@ -102,310 +112,385 @@ fun HubScreen(
     val notes = remember(items) { items.filter { it.type == ItemType.NOTE } }
     val pinned = remember(items) { items.filter { it.isFavorite } }
 
-    // Per user preference: plain clean gradient colors on Cards, PINs & Notes;
-    // subtle corner round accent on Logins, Keys & Pinned.
-    val tiles = remember(cards, logins, standalonePins, cardPins, keys, notes, pinned, audit) {
+    val firstTotpLogin = remember(logins) { logins.firstOrNull { it.totpSecret.isNotBlank() } }
+    val expCount = audit.expiredCardIds.size + audit.expiringSoonCardIds.size
+
+    val bentoTiles = remember(cards, logins, standalonePins, cardPins, keys, notes, pinned, expCount) {
         val bankNames = cards.mapNotNull { CardBranding.findBank(it.bankKey)?.shortName }.distinct()
-        val expCount = audit.expiredCardIds.size + audit.expiringSoonCardIds.size
         val cardsSub = when {
             expCount > 0 -> "$expCount expiring soon"
             bankNames.isNotEmpty() -> bankNames.take(3).joinToString(" · ")
             else -> "Visa, Mastercard & RuPay"
         }
         val pinsSub = when {
-            standalonePins.isNotEmpty() && cardPins.isNotEmpty() -> "${standalonePins.size} UPI/ATM · ${cardPins.size} Card"
+            standalonePins.isNotEmpty() && cardPins.isNotEmpty() -> "${standalonePins.size} UPI · ${cardPins.size} Card"
             cardPins.isNotEmpty() -> "${cardPins.size} linked from Cards"
-            standalonePins.isNotEmpty() -> "Reveal Lock protected"
             else -> "UPI, ATM & Card PINs"
         }
-        val totpCount = logins.count { it.totpSecret.isNotBlank() }
-        val loginsSub = when {
-            totpCount > 0 -> "$totpCount with live 2FA"
-            logins.isNotEmpty() -> "Copy user & password"
-            else -> "Apps & websites"
-        }
         listOf(
-            BentoTileSpec(VaultSection.CARDS, Icons.Rounded.CreditCard, Color(0xFF12429E), Color(0xFF0E88A8), cards.size, cardsSub, subtleCornerCircle = false),
-            BentoTileSpec(VaultSection.PINS, Icons.Rounded.Pin, Color(0xFF212D7D), Color(0xFF007799), standalonePins.size + cardPins.size, pinsSub, subtleCornerCircle = false),
-            BentoTileSpec(VaultSection.LOGINS, Icons.Rounded.VpnKey, Color(0xFF4536B8), Color(0xFFC23676), logins.size, loginsSub, subtleCornerCircle = true),
-            BentoTileSpec(VaultSection.KEYS, Icons.Rounded.Key, Color(0xFFA84705), Color(0xFFC96F0A), keys.size, if (keys.isEmpty()) "API & recovery keys" else "Masked 1-tap copy", subtleCornerCircle = true),
-            BentoTileSpec(VaultSection.NOTES, Icons.Rounded.NoteAlt, Color(0xFF0A6048), Color(0xFF2E8540), notes.size, if (notes.isEmpty()) "Private freeform notes" else "Pastel note grid", subtleCornerCircle = false),
-            BentoTileSpec(VaultSection.PINNED, Icons.Rounded.Star, Color(0xFFB52F45), Color(0xFFC96F0A), pinned.size, if (pinned.isEmpty()) "Star favorites" else "Quick access", subtleCornerCircle = true),
+            BentoTileSpec(VaultSection.CARDS, Icons.Rounded.CreditCard, Color(0xFF12429E), Color(0xFF0E88A8), cards.size, cardsSub, false),
+            BentoTileSpec(VaultSection.PINS, Icons.Rounded.Pin, Color(0xFF212D7D), Color(0xFF007799), standalonePins.size + cardPins.size, pinsSub, false),
+            BentoTileSpec(VaultSection.LOGINS, Icons.Rounded.VpnKey, Color(0xFF4536B8), Color(0xFFC23676), logins.size, "Apps & live 2FA", true),
+            BentoTileSpec(VaultSection.KEYS, Icons.Rounded.Key, Color(0xFFA84705), Color(0xFFC96F0A), keys.size, "API & recovery keys", true),
+            BentoTileSpec(VaultSection.NOTES, Icons.Rounded.NoteAlt, Color(0xFF0A6048), Color(0xFF2E8540), notes.size, "Encrypted notes", false),
+            BentoTileSpec(VaultSection.PINNED, Icons.Rounded.Star, Color(0xFFB52F45), Color(0xFFC96F0A), pinned.size, "Quick access", true),
         )
     }
 
-    val filtered = remember(items, query, auditFilterIds) {
-        if (query.isBlank() && auditFilterIds == null) emptyList()
-        else items.filter {
+    val filtered = remember(items, query, auditFilterIds, chipFilter) {
+        val base = items.filter {
             (auditFilterIds == null || it.id in auditFilterIds) &&
                 (query.isBlank() || it.matchesQuery(query))
+        }
+        if (homeSectionsLayout == HomeSectionsLayout.COMPACT && query.isBlank() && auditFilterIds == null) {
+            when (chipFilter) {
+                "CARDS" -> base.filter { it.type == ItemType.CARD }
+                "LOGINS" -> base.filter { it.type == ItemType.LOGIN }
+                "PINS" -> base.filter { it.type == ItemType.PIN || (it.type == ItemType.CARD && it.pin.isNotBlank()) }
+                "KEYS" -> base.filter { it.type == ItemType.KEY }
+                "NOTES" -> base.filter { it.type == ItemType.NOTE }
+                else -> base
+            }
+        } else {
+            base
         }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 116.dp,
+            start = 14.dp,
+            end = 14.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Explicit theme-colored header (never black in dark mode!)
+        // Header bar
         item(key = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QylakBrandEmblem(sizeDp = 44, withHalo = false)
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column {
                         Text(
-                            text = "Qylak",
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = "QYLAK",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = cs.onBackground,
+                            letterSpacing = 2.4.sp,
+                            color = t.text,
                         )
-                        Text(
-                            text = "${items.size} ${if (items.size == 1) "item" else "items"} · Offline",
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = cs.onSurfaceVariant,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(Modifier.size(6.dp).background(t.ok))
+                            Text(
+                                text = if (items.size == 1) "1 SAVED ITEM" else "${items.size} SAVED ITEMS",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.8.sp,
+                                color = t.textDim,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TacticalHeaderIconButton(Icons.Rounded.Add, "Add item", onAddFirstItem, primary = true)
+                        TacticalHeaderIconButton(Icons.Rounded.Lock, "Lock vault", onLockNow)
                     }
                 }
-                FilledTonalIconButton(onClick = onLockNow) {
-                    Icon(Icons.Rounded.Lock, contentDescription = "Lock vault")
-                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
             }
         }
 
         if (clipboardCountdown != null) {
             item(key = "clip_pill") {
-                Surface(shape = CircleShape, color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.Timer, null, modifier = Modifier.size(16.dp))
-                            Text("${clipboardCountdown.label} clears in ${clipboardCountdown.remainingSec}s", style = MaterialTheme.typography.labelLarge.tabular())
-                        }
-                        TextButton(onClick = onClearClipboard, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Clear now") }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(t.accentSoft, t.chipShape)
+                        .border(1.dp, t.accentBorder, t.chipShape)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Timer, null, tint = t.accent, modifier = Modifier.size(14.dp))
+                        Text(
+                            "${clipboardCountdown.label.uppercase()} CLEARS IN ${clipboardCountdown.remainingSec}S",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = t.accent,
+                        )
                     }
+                    Text(
+                        "CLEAR",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = t.text,
+                        modifier = Modifier.clickable(onClick = onClearClipboard),
+                    )
                 }
             }
         }
 
+        // Compact search bar
         item(key = "search") {
-            YorhalSearchPill(
-                query = query,
-                placeholder = "Search cards, logins, PINs, keys…",
-                onQueryChange = onQueryChange,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(t.bgInset, t.chipShape)
+                    .border(1.dp, t.border, t.chipShape)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = t.textDim, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            "Search cards, logins, PINs, keys...",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = t.textDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = t.text),
+                        cursorBrush = SolidColor(t.accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Icon(Icons.Rounded.Close, "Clear", tint = t.textMuted, modifier = Modifier.size(16.dp).clickable { onQueryChange("") })
+                }
+            }
         }
 
         if (auditFilterIds != null) {
             item(key = "audit_filter") {
-                Surface(shape = CircleShape, color = cs.errorContainer, contentColor = cs.onErrorContainer) {
-                    Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Showing ${filtered.size} flagged item(s)", style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Rounded.Close, "Clear filter", modifier = Modifier.size(20.dp).clickable(onClick = onClearAuditFilter).padding(2.dp))
-                    }
+                Row(
+                    modifier = Modifier
+                        .background(t.warnSoft, t.chipShape)
+                        .border(1.dp, t.warnBorder, t.chipShape)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "FILTERED: ${filtered.size} FLAGGED",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = t.warn,
+                    )
+                    Icon(Icons.Rounded.Close, "Clear filter", tint = t.warn, modifier = Modifier.size(15.dp).clickable(onClick = onClearAuditFilter))
                 }
             }
         }
 
-        if (query.isNotBlank() || auditFilterIds != null) {
-            items(filtered.size, key = { filtered[it].id }) { idx ->
-                val item = filtered[idx]
-                val grad = YorhalGradient.pickForId(item.colorKey, item.id)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurface,
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenItem(item) },
-                ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        YorhalGradientIconTile(
-                            icon = when (item.type) {
-                                ItemType.CARD -> Icons.Rounded.CreditCard
-                                ItemType.LOGIN -> Icons.Rounded.VpnKey
-                                ItemType.PIN -> Icons.Rounded.Pin
-                                ItemType.KEY -> Icons.Rounded.Key
-                                ItemType.NOTE -> Icons.Rounded.NoteAlt
-                            },
-                            gradient = grad,
-                            size = 40.dp,
-                            iconSize = 20.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(item.displayTitle(), style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(item.type.singular, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        } else if (items.isEmpty()) {
+        if (items.isEmpty() && query.isBlank()) {
             item(key = "clean_empty") {
-                Spacer(Modifier.height(4.dp))
-                YorhalEmptyStateCard(
-                    title = "Your vault is clean",
-                    subtitle = "No sample items loaded. Add your first card, login, or PIN — or import a Bitwarden / Chrome backup.",
-                    primaryLabel = "Add first item",
-                    onPrimary = onAddFirstItem,
-                    secondaryLabel = "Import backup",
-                    onSecondary = onOpenBackup,
-                    iconContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.size(16.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFB52F45), Color(0xFFC96F0A)))))
-                            QylakBrandEmblem(sizeDp = 58, withHalo = false)
-                            Box(Modifier.size(16.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4536B8), Color(0xFF0E88A8)))))
+                TacticalCard(contentPadding = 22.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TacticalBadge("0 ITEMS · CLEAN START")
+                        Text("Vault initialized", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = t.text)
+                        Text(
+                            "No sample items loaded. Add your first card, login, or PIN — or import a local backup.",
+                            fontSize = 12.sp,
+                            color = t.textMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TacticalButton("+ ADD ITEM", onClick = onAddFirstItem, tone = TacticalTone.PRIMARY)
+                            TacticalButton("IMPORT", onClick = onOpenBackup)
                         }
-                    },
-                )
-            }
-            item(key = "empty_bento_hdr") {
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
-                    Text("Tap to open", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    }
                 }
             }
-            items(tiles.chunked(2).size, key = { "eb_$it" }) { rowIdx ->
-                val pair = tiles.chunked(2)[rowIdx]
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (t in pair) {
-                        YorhalBentoTile(
-                            title = t.section.label,
-                            subtitle = t.subtitle,
-                            count = t.count,
-                            icon = t.icon,
-                            startColor = t.start,
-                            endColor = t.end,
-                            subtleCornerCircle = t.subtleCornerCircle,
-                            onClick = { onOpenSection(t.section) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        } else if (query.isNotBlank() || auditFilterIds != null) {
+            items(filtered.size, key = { "q_${filtered[it].id}" }) { idx ->
+                val item = filtered[idx]
+                TacticalItemRow(
+                    title = item.displayTitle(),
+                    subtitle = itemSubtitle(item),
+                    onClick = { onOpenItem(item) },
+                ) {
+                    TacticalBadge(item.type.singular.uppercase())
                 }
             }
         } else {
+            // Vault Health hero card
             item(key = "health_hero") {
-                val heroGrad = when {
-                    audit.score >= 85 -> YorhalGradient.MINT
-                    audit.score >= 60 -> YorhalGradient.LAGOON
-                    else -> YorhalGradient.SUNSET
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(heroGrad.spec.brush())
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
-                        .clickable(onClick = onOpenSecurity),
-                ) {
-                    Canvas(Modifier.matchParentSize()) {
-                        drawRect(
-                            Brush.linearGradient(
-                                listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
-                                start = Offset.Zero,
-                                end = Offset(size.width, size.height),
-                            ),
-                        )
-                    }
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("Vault Health · ${audit.score}/100", style = MaterialTheme.typography.titleMedium.tabular(), fontWeight = FontWeight.Bold, color = Color.White)
+                TacticalCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text("VAULT HEALTH", fontFamily = FontFamily.Monospace, fontSize = 9.sp, letterSpacing = 1.sp, color = t.textDim)
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = "${audit.score}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = t.text,
+                                )
+                                Text("/ 100", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = t.textMuted, modifier = Modifier.padding(bottom = 4.dp))
+                            }
                             Text(
-                                "Reveal Lock: ${if (hasStepUpPin) "6-digit PIN" else "Passphrase"}${if (hasBiometric) " + Bio" else ""}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f),
+                                text = "${if (hasStepUpPin) "PIN protected" else "Passphrase protected"} · Saved on device",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                color = t.textDim,
                             )
                         }
-                        Text("Inspect", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-            }
-
-            item(key = "bento_hdr") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
-                    Text("Tap to open", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                }
-            }
-
-            items(tiles.chunked(2).size, key = { "bento_$it" }) { rowIdx ->
-                val pair = tiles.chunked(2)[rowIdx]
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (t in pair) {
-                        YorhalBentoTile(
-                            title = t.section.label,
-                            subtitle = t.subtitle,
-                            count = t.count,
-                            icon = t.icon,
-                            startColor = t.start,
-                            endColor = t.end,
-                            subtleCornerCircle = t.subtleCornerCircle,
-                            onClick = { onOpenSection(t.section) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            item(key = "recent_hdr") {
-                Spacer(Modifier.height(4.dp))
-                YorhalSectionHeader(
-                    title = "Recent items",
-                    icon = Icons.Rounded.Star,
-                    startColor = Color(0xFF4536B8),
-                    endColor = Color(0xFF0E88A8),
-                    count = items.size,
-                )
-            }
-            val recent = items.sortedByDescending { it.updatedAt }.take(5)
-            items(recent.size, key = { "rec_${recent[it].id}" }) { idx ->
-                val item = recent[idx]
-                val grad = YorhalGradient.pickForId(item.colorKey, item.id)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurface,
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenItem(item) },
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        YorhalGradientIconTile(
-                            icon = when (item.type) {
-                                ItemType.CARD -> Icons.Rounded.CreditCard
-                                ItemType.LOGIN -> Icons.Rounded.VpnKey
-                                ItemType.PIN -> Icons.Rounded.Pin
-                                ItemType.KEY -> Icons.Rounded.Key
-                                ItemType.NOTE -> Icons.Rounded.NoteAlt
-                            },
-                            gradient = grad,
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            corner = 12.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(item.displayTitle(), style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(item.type.singular, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            if (expCount > 0) {
+                                TacticalBadge("$expCount EXPIRING", tone = TacticalTone.WARN)
+                            } else if (audit.totalIssues > 0) {
+                                TacticalBadge("${audit.totalIssues} ALERT", tone = TacticalTone.WARN)
+                            } else {
+                                TacticalBadge("SECURE", tone = TacticalTone.OK)
+                            }
+                            TacticalButton("AUDIT >", onClick = onOpenSecurity)
                         }
+                    }
+                }
+            }
+
+            // Switchable Sections Layout: COMPACT (horizontal filter bar) vs GRID (2x3 category cards)
+            if (homeSectionsLayout == HomeSectionsLayout.GRID) {
+                item(key = "grid_hdr") {
+                    TacticalSectionHeader("CATEGORIES", "TAP TO OPEN")
+                }
+                items(bentoTiles.chunked(2).size, key = { "grid_$it" }) { rowIdx ->
+                    val pair = bentoTiles.chunked(2)[rowIdx]
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (tile in pair) {
+                            YorhalBentoTile(
+                                title = tile.section.label,
+                                subtitle = tile.subtitle,
+                                count = tile.count,
+                                icon = tile.icon,
+                                startColor = tile.start,
+                                endColor = tile.end,
+                                subtleCornerCircle = tile.subtleCornerCircle,
+                                onClick = { onOpenSection(tile.section) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            } else {
+                item(key = "filter_strip") {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("ALL", "CARDS", "LOGINS", "PINS", "KEYS", "NOTES").forEach { key ->
+                            TacticalChip(
+                                label = key,
+                                selected = chipFilter == key,
+                                onClick = { chipFilter = key },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Live 2FA TOTP card
+            if (firstTotpLogin != null && (chipFilter == "ALL" || chipFilter == "LOGINS" || homeSectionsLayout == HomeSectionsLayout.GRID)) {
+                item(key = "totp_live") {
+                    TotpLiveChip(
+                        secret = firstTotpLogin.totpSecret,
+                        title = firstTotpLogin.displayTitle(),
+                        subtitle = firstTotpLogin.username.ifBlank { firstTotpLogin.url },
+                        onCopy = { code -> onCopy("2FA code", code, true) },
+                        onCardClick = { onOpenItem(firstTotpLogin) },
+                    )
+                }
+            }
+
+            // Section header + action link when a specific filter is active
+            item(key = "recent_hdr") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (homeSectionsLayout == HomeSectionsLayout.COMPACT && chipFilter != "ALL") "$chipFilter // ${filtered.size}" else "RECENT ITEMS",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = t.textDim,
+                    )
+                    if (homeSectionsLayout == HomeSectionsLayout.COMPACT && chipFilter != "ALL") {
+                        Text(
+                            text = "OPEN FULL VIEW >",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = t.accent,
+                            modifier = Modifier.clickable {
+                                val sec = when (chipFilter) {
+                                    "CARDS" -> VaultSection.CARDS
+                                    "LOGINS" -> VaultSection.LOGINS
+                                    "PINS" -> VaultSection.PINS
+                                    "KEYS" -> VaultSection.KEYS
+                                    "NOTES" -> VaultSection.NOTES
+                                    else -> null
+                                }
+                                if (sec != null) onOpenSection(sec)
+                            },
+                        )
+                    }
+                }
+            }
+
+            val listToShow = (if (homeSectionsLayout == HomeSectionsLayout.COMPACT) filtered else items)
+                .sortedByDescending { it.updatedAt }
+                .take(if (chipFilter == "ALL") 8 else 30)
+
+            if (listToShow.isEmpty()) {
+                item(key = "chip_empty") {
+                    TacticalCard {
+                        Text(
+                            "No items in $chipFilter yet. Tap + above to add one.",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = t.textMuted,
+                        )
+                    }
+                }
+            } else {
+                items(listToShow.size, key = { "rec_${listToShow[it].id}" }) { idx ->
+                    val item = listToShow[idx]
+                    TacticalItemRow(
+                        title = item.displayTitle(),
+                        subtitle = itemSubtitle(item),
+                        onClick = { onOpenItem(item) },
+                    ) {
+                        TacticalBadge(item.type.singular.uppercase())
                     }
                 }
             }
         }
     }
+}
+
+private fun itemSubtitle(item: VaultItem): String = when (item.type) {
+    ItemType.CARD -> listOfNotNull(
+        CardBranding.findBank(item.bankKey)?.shortName,
+        item.network.ifBlank { null },
+        item.last4.takeIf { it.isNotBlank() }?.let { "•••• $it" },
+    ).joinToString(" · ").ifBlank { "Card" }
+    ItemType.LOGIN -> item.username.ifBlank { item.url.ifBlank { "Login credential" } }
+    ItemType.PIN -> item.pinApp.ifBlank { "Protected by Reveal Lock" }
+    ItemType.KEY -> item.notes.ifBlank { "Secret key · masked" }
+    ItemType.NOTE -> item.text.lineSequence().drop(1).firstOrNull { it.isNotBlank() }?.take(42) ?: "Encrypted note"
 }

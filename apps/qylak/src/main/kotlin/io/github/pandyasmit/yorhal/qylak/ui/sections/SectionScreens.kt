@@ -1,6 +1,7 @@
 package io.github.pandyasmit.yorhal.qylak.ui.sections
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,20 +17,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,20 +37,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.pandyasmit.yorhal.core.design.components.YorhalEmptyStateCard
-import io.github.pandyasmit.yorhal.core.design.components.YorhalFilterPill
-import io.github.pandyasmit.yorhal.core.design.components.YorhalFrostedPill
-import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalExtraColors
+import androidx.compose.ui.unit.sp
+import io.github.pandyasmit.yorhal.core.design.components.TacticalBadge
+import io.github.pandyasmit.yorhal.core.design.components.TacticalButton
+import io.github.pandyasmit.yorhal.core.design.components.TacticalCard
+import io.github.pandyasmit.yorhal.core.design.components.TacticalChip
+import io.github.pandyasmit.yorhal.core.design.components.TacticalHeaderIconButton
+import io.github.pandyasmit.yorhal.core.design.components.TacticalTone
+import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 import io.github.pandyasmit.yorhal.core.design.theme.YorhalGradient
-import io.github.pandyasmit.yorhal.core.design.theme.tabularMono
 import io.github.pandyasmit.yorhal.qylak.crypto.VaultAuditReport
 import io.github.pandyasmit.yorhal.qylak.model.CardHelpers
 import io.github.pandyasmit.yorhal.qylak.model.ItemType
+import io.github.pandyasmit.yorhal.qylak.model.PIN_REVEAL_SECONDS
 import io.github.pandyasmit.yorhal.qylak.model.SensitiveField
 import io.github.pandyasmit.yorhal.qylak.model.VaultItem
 import io.github.pandyasmit.yorhal.qylak.model.VaultSection
@@ -68,7 +70,8 @@ fun SectionScreen(
     allItems: List<VaultItem>,
     audit: VaultAuditReport,
     revealedSecret: RevealedSecret?,
-    onBack: () -> Unit,
+    clipboardTimeoutSec: Int,
+    onBack: (() -> Unit)?,
     onAddOfType: (ItemType) -> Unit,
     onEditItem: (VaultItem) -> Unit,
     onCopy: (String, String, Boolean) -> Unit,
@@ -77,7 +80,7 @@ fun SectionScreen(
     onHideSecret: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val t = LocalYorhalTactical.current
     var subFilter by remember(section) { mutableStateOf("ALL") }
 
     val baseItems = remember(allItems, section) {
@@ -119,13 +122,13 @@ fun SectionScreen(
         }
     }
 
-    val (chipStart, chipEnd) = when (section) {
-        VaultSection.CARDS -> Color(0xFF12429E) to Color(0xFF0E88A8)
-        VaultSection.PINS -> Color(0xFF212D7D) to Color(0xFF007799)
-        VaultSection.LOGINS -> Color(0xFF4536B8) to Color(0xFFC23676)
-        VaultSection.KEYS -> Color(0xFFA84705) to Color(0xFFC96F0A)
-        VaultSection.NOTES -> Color(0xFF0A6048) to Color(0xFF2E8540)
-        VaultSection.PINNED -> Color(0xFFB52F45) to Color(0xFFC96F0A)
+    val addType = when (section) {
+        VaultSection.CARDS -> ItemType.CARD
+        VaultSection.PINS -> ItemType.PIN
+        VaultSection.LOGINS -> ItemType.LOGIN
+        VaultSection.KEYS -> ItemType.KEY
+        VaultSection.NOTES -> ItemType.NOTE
+        VaultSection.PINNED -> null
     }
 
     val gradientMap = remember(items) {
@@ -134,48 +137,70 @@ fun SectionScreen(
     val revealedCardNumbers = remember { mutableStateMapOf<String, Boolean>() }
     val revealedPasswords = remember { mutableStateMapOf<String, Boolean>() }
     val revealedKeys = remember { mutableStateMapOf<String, Boolean>() }
-    val isDark = LocalYorhalExtraColors.current.isDark
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 10.dp,
-            bottom = contentPadding.calculateBottomPadding() + 116.dp,
+            start = 14.dp,
+            end = 14.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "sec_header") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalIconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onBack != null) {
+                            TacticalHeaderIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+                        }
+                        Column {
+                            Text(
+                                text = section.label.uppercase(),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 2.2.sp,
+                                color = t.text,
+                            )
+                            Text(
+                                text = when (section) {
+                                    VaultSection.CARDS -> "${items.size} SAVED CARDS"
+                                    VaultSection.PINS -> "AUTO-HIDES IN ${PIN_REVEAL_SECONDS}S"
+                                    VaultSection.KEYS -> "AUTO-CLEARS IN ${clipboardTimeoutSec}S"
+                                    else -> "${items.size} SAVED"
+                                },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.8.sp,
+                                color = t.textDim,
+                            )
+                        }
+                    }
+                    if (addType != null) {
+                        TacticalHeaderIconButton(Icons.Rounded.Add, "Add ${addType.singular}", { onAddOfType(addType) }, primary = true)
+                    }
                 }
-                Column {
-                    Text(section.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
-                    Text("${items.size} saved · Offline", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
             }
         }
 
         val chips: List<Pair<String, String>> = when (section) {
-            VaultSection.CARDS -> listOf("ALL" to "All", "EXPIRING" to "Expiring", "VISA" to "Visa", "RUPAY" to "RuPay", "MASTERCARD" to "Mastercard")
-            VaultSection.PINS -> listOf("ALL" to "All", "STANDALONE" to "UPI / ATM", "CARD" to "Card PINs")
-            VaultSection.LOGINS -> listOf("ALL" to "All", "2FA" to "With 2FA", "ISSUES" to "Audit alerts")
+            VaultSection.CARDS -> listOf("ALL" to "ALL (${baseItems.size})", "EXPIRING" to "EXPIRING", "VISA" to "VISA", "RUPAY" to "RUPAY", "MASTERCARD" to "MC")
+            VaultSection.PINS -> listOf("ALL" to "ALL (${baseItems.size})", "STANDALONE" to "UPI / ATM", "CARD" to "CARD PINS")
+            VaultSection.LOGINS -> listOf("ALL" to "ALL (${baseItems.size})", "2FA" to "2FA LIVE", "ISSUES" to "ALERTS")
             else -> emptyList()
         }
         if (chips.isNotEmpty()) {
             item(key = "sec_chips") {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((key, label) in chips) {
-                        YorhalFilterPill(
-                            label = label,
-                            selected = subFilter == key,
-                            startColor = chipStart,
-                            endColor = chipEnd,
-                            count = if (key == "ALL") baseItems.size else null,
-                            onClick = { subFilter = key },
-                        )
+                        TacticalChip(label = label, selected = subFilter == key, onClick = { subFilter = key })
                     }
                 }
             }
@@ -183,40 +208,70 @@ fun SectionScreen(
 
         if (items.isEmpty()) {
             item(key = "sec_empty") {
-                val addType = when (section) {
-                    VaultSection.CARDS -> ItemType.CARD
-                    VaultSection.PINS -> ItemType.PIN
-                    VaultSection.LOGINS -> ItemType.LOGIN
-                    VaultSection.KEYS -> ItemType.KEY
-                    VaultSection.NOTES -> ItemType.NOTE
-                    VaultSection.PINNED -> null
+                TacticalCard(contentPadding = 22.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TacticalBadge(if (baseItems.isEmpty()) "0 ENTRIES" else "0 MATCHES")
+                        Text(
+                            text = if (baseItems.isEmpty()) "No ${section.label.lowercase()} yet" else "No matching entries",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = t.text,
+                        )
+                        Text(
+                            text = if (baseItems.isEmpty()) "Add your first encrypted entry to ${section.label}." else "Switch the filter chip above to view all items.",
+                            fontSize = 12.sp,
+                            color = t.textMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                        TacticalButton(
+                            text = if (baseItems.isEmpty() && addType != null) "+ ADD ${addType.singular}" else "SHOW ALL",
+                            tone = TacticalTone.PRIMARY,
+                            onClick = {
+                                if (baseItems.isEmpty() && addType != null) onAddOfType(addType) else subFilter = "ALL"
+                            },
+                        )
+                    }
                 }
-                YorhalEmptyStateCard(
-                    title = if (baseItems.isEmpty()) "No ${section.label.lowercase()} yet" else "No matching items",
-                    subtitle = if (baseItems.isEmpty()) "Add your first encrypted entry to ${section.label}." else "Try switching the filter pill above.",
-                    primaryLabel = if (baseItems.isEmpty() && addType != null) "Add ${addType.singular}" else "Show all",
-                    onPrimary = {
-                        if (baseItems.isEmpty() && addType != null) onAddOfType(addType) else subFilter = "ALL"
-                    },
-                )
             }
         } else if (section == VaultSection.NOTES) {
-            items(items.chunked(2).size) { rowIdx ->
-                val pair = items.chunked(2)[rowIdx]
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val rows = items.chunked(2)
+            items(rows.size, key = { "note_row_$it" }) { rowIdx ->
+                val pair = rows[rowIdx]
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (item in pair) {
-                        val grad = gradientMap[item.id] ?: YorhalGradient.MINT
-                        val bg = if (isDark) grad.spec.pastelDark else grad.spec.pastelLight
-                        val ink = if (isDark) grad.spec.pastelDarkInk else grad.spec.pastelLightInk
-                        Box(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(bg).clickable { onEditItem(item) }.padding(14.dp),
+                        TacticalCard(
+                            modifier = Modifier.weight(1f),
+                            onClick = { onEditItem(item) },
+                            contentPadding = 12.dp,
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(item.displayTitle(), style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    if (item.isFavorite) Icon(Icons.Rounded.Star, null, tint = ink, modifier = Modifier.size(16.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = item.displayTitle(),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = t.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (item.isFavorite) {
+                                        Icon(Icons.Rounded.Star, "Pinned", tint = t.warn, modifier = Modifier.size(14.dp))
+                                    }
                                 }
-                                Text(item.text, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = item.text.ifBlank { "—" },
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 15.sp,
+                                    color = t.textMuted,
+                                    maxLines = 5,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -248,63 +303,107 @@ fun SectionScreen(
                     item.type == ItemType.PIN || (section == VaultSection.PINS && item.type == ItemType.CARD) -> {
                         val pinState = revealedSecret?.takeIf { it.itemId == item.id && it.field == SensitiveField.PIN }
                         val masked = "•".repeat(item.pin.length.coerceIn(4, 12))
-                        GradientEntryCard(
+                        TacticalEntryShell(
                             title = if (item.type == ItemType.CARD) "${item.displayTitle()} · Card PIN" else item.displayTitle(),
-                            subtitle = if (item.type == ItemType.CARD) "Linked card ••${item.last4}" else item.pinApp.ifBlank { "Standalone PIN" },
+                            subtitle = if (item.type == ItemType.CARD) "LINKED CARD •••• ${item.last4}" else item.pinApp.ifBlank { "STANDALONE PIN" },
                             bankKey = item.bankKey,
+                            badgeText = if (pinState != null) "T-${pinState.secondsLeft}S" else "LOCKED",
+                            badgeTone = if (pinState != null) TacticalTone.WARN else TacticalTone.DEFAULT,
                             favorite = item.isFavorite,
-                            gradient = grad,
                             onClick = { onEditItem(item) },
                         ) {
-                            Text(if (pinState != null) item.pin else masked, style = MaterialTheme.typography.headlineSmall.tabularMono(), color = Color.White)
-                            Spacer(Modifier.height(10.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                YorhalFrostedPill(
-                                    label = if (pinState != null) "Hide (${pinState.secondsLeft}s)" else "Reveal PIN",
-                                    icon = if (pinState != null) Icons.Rounded.VisibilityOff else Icons.Rounded.Lock,
-                                    onClick = { if (pinState != null) onHideSecret() else onRevealSensitive(item.id, SensitiveField.PIN) },
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(t.bgInset, t.chipShape)
+                                    .border(1.dp, if (pinState != null) t.warnBorder else t.border, t.chipShape)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = if (pinState != null) item.pin else masked,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 5.sp,
+                                    color = if (pinState != null) t.accent else t.text,
                                 )
-                                YorhalFrostedPill(
-                                    label = "Copy PIN",
-                                    icon = Icons.Rounded.ContentCopy,
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TacticalButton(
+                                    text = if (pinState != null) "HIDE (${pinState.secondsLeft}S)" else "REVEAL PIN",
+                                    leadingIcon = if (pinState != null) Icons.Rounded.VisibilityOff else Icons.Rounded.Lock,
+                                    tone = if (pinState != null) TacticalTone.WARN else TacticalTone.PRIMARY,
+                                    onClick = { if (pinState != null) onHideSecret() else onRevealSensitive(item.id, SensitiveField.PIN) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TacticalButton(
+                                    text = "COPY PIN",
+                                    leadingIcon = Icons.Rounded.ContentCopy,
                                     onClick = { onCopySensitive(item.id, SensitiveField.PIN, item.pin) },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
                     item.type == ItemType.LOGIN -> {
                         val showPw = revealedPasswords[item.id] == true
-                        GradientEntryCard(
+                        val isFlagged = item.id in flaggedLoginIds
+                        TacticalEntryShell(
                             title = item.displayTitle(),
                             subtitle = item.username.ifBlank { CardHelpers.displayHost(item.url) },
                             bankKey = "",
+                            badgeText = when {
+                                isFlagged -> "ALERT"
+                                item.totpSecret.isNotBlank() -> "2FA"
+                                else -> "LOGIN"
+                            },
+                            badgeTone = when {
+                                isFlagged -> TacticalTone.WARN
+                                item.totpSecret.isNotBlank() -> TacticalTone.OK
+                                else -> TacticalTone.DEFAULT
+                            },
                             favorite = item.isFavorite,
-                            gradient = grad,
                             onClick = { onEditItem(item) },
                         ) {
                             if (item.totpSecret.isNotBlank()) {
                                 TotpLiveChip(secret = item.totpSecret, onCopy = { code -> onCopy("2FA code", code, true) })
-                                Spacer(Modifier.height(10.dp))
                             }
                             if (item.password.isNotBlank()) {
-                                Text(
-                                    text = if (showPw) item.password else "•".repeat(item.password.length.coerceIn(8, 16)),
-                                    style = MaterialTheme.typography.bodyLarge.tabularMono(),
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(t.bgInset, t.chipShape)
+                                        .border(1.dp, t.border, t.chipShape)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = if (showPw) item.password else "•".repeat(item.password.length.coerceIn(8, 18)),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = if (showPw) t.accent else t.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (item.username.isNotBlank()) {
-                                    YorhalFrostedPill(label = "User", icon = Icons.Rounded.ContentCopy, morphOnCopy = true, onClick = { onCopy("Username", item.username, false) })
+                                    TacticalButton(
+                                        text = "USER",
+                                        leadingIcon = Icons.Rounded.ContentCopy,
+                                        onClick = { onCopy("Username", item.username, false) },
+                                    )
                                 }
                                 if (item.password.isNotBlank()) {
-                                    YorhalFrostedPill(label = "Pass", icon = Icons.Rounded.ContentCopy, morphOnCopy = true, onClick = { onCopy("Password", item.password, true) })
-                                    YorhalFrostedPill(
-                                        label = if (showPw) "Hide" else "Show",
-                                        icon = if (showPw) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    TacticalButton(
+                                        text = "PASS",
+                                        leadingIcon = Icons.Rounded.ContentCopy,
+                                        tone = TacticalTone.PRIMARY,
+                                        onClick = { onCopy("Password", item.password, true) },
+                                    )
+                                    TacticalButton(
+                                        text = if (showPw) "HIDE" else "SHOW",
+                                        leadingIcon = if (showPw) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                         onClick = { revealedPasswords[item.id] = !showPw },
                                     )
                                 }
@@ -313,39 +412,63 @@ fun SectionScreen(
                     }
                     item.type == ItemType.KEY -> {
                         val showVal = revealedKeys[item.id] == true
-                        GradientEntryCard(
+                        TacticalEntryShell(
                             title = item.displayTitle(),
-                            subtitle = item.notes.ifBlank { "Secret key" },
+                            subtitle = item.notes.ifBlank { "SECRET KEY · AUTO-CLEAR ${clipboardTimeoutSec}S" },
                             bankKey = "",
+                            badgeText = "KEY",
+                            badgeTone = TacticalTone.INFO,
                             favorite = item.isFavorite,
-                            gradient = grad,
                             onClick = { onEditItem(item) },
                         ) {
-                            Text(
-                                text = if (showVal) item.value else "•".repeat(item.value.length.coerceIn(8, 20)),
-                                style = MaterialTheme.typography.bodyMedium.tabularMono(),
-                                color = Color.White.copy(alpha = 0.92f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                YorhalFrostedPill(label = "Copy key", icon = Icons.Rounded.ContentCopy, morphOnCopy = true, onClick = { onCopy("Key", item.value, true) })
-                                YorhalFrostedPill(
-                                    label = if (showVal) "Hide" else "Show",
-                                    icon = if (showVal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(t.bgInset, t.chipShape)
+                                    .border(1.dp, t.border, t.chipShape)
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = if (showVal) item.value else "•".repeat(item.value.length.coerceIn(10, 24)),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    color = if (showVal) t.accent else t.textMuted,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TacticalButton(
+                                    text = "COPY KEY",
+                                    leadingIcon = Icons.Rounded.ContentCopy,
+                                    tone = TacticalTone.PRIMARY,
+                                    onClick = { onCopy("Key", item.value, true) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TacticalButton(
+                                    text = if (showVal) "HIDE" else "SHOW",
+                                    leadingIcon = if (showVal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                     onClick = { revealedKeys[item.id] = !showVal },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
                     else -> {
-                        val bg = if (isDark) grad.spec.pastelDark else grad.spec.pastelLight
-                        val ink = if (isDark) grad.spec.pastelDarkInk else grad.spec.pastelLightInk
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(bg).clickable { onEditItem(item) }.padding(16.dp)) {
+                        TacticalCard(onClick = { onEditItem(item) }) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(item.displayTitle(), style = MaterialTheme.typography.titleMedium, color = ink)
-                                Text(item.text, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(item.displayTitle(), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    TacticalBadge("NOTE")
+                                }
+                                Text(
+                                    text = item.text,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = t.textMuted,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -356,36 +479,35 @@ fun SectionScreen(
 }
 
 @Composable
-private fun GradientEntryCard(
+private fun TacticalEntryShell(
     title: String,
     subtitle: String,
     bankKey: String,
+    badgeText: String,
+    badgeTone: TacticalTone,
     favorite: Boolean,
-    gradient: YorhalGradient,
     onClick: () -> Unit,
     body: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(gradient.spec.brush())
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                BankBadge(bankKey)
-                Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotBlank()) {
-                        Text(subtitle, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.84f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val t = LocalYorhalTactical.current
+    TacticalCard(onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    if (bankKey.isNotBlank()) BankBadge(bankKey)
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (favorite) Icon(Icons.Rounded.Star, "Pinned", tint = t.warn, modifier = Modifier.size(13.dp))
+                        }
+                        if (subtitle.isNotBlank()) {
+                            Text(subtitle, fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
+                TacticalBadge(badgeText, tone = badgeTone)
             }
-            if (favorite) Icon(Icons.Rounded.Star, "Pinned", tint = Color(0xFFFFE066), modifier = Modifier.size(18.dp))
+            body()
         }
-        Spacer(Modifier.height(10.dp))
-        body()
     }
 }

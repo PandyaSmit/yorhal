@@ -1,15 +1,20 @@
 package io.github.pandyasmit.yorhal.qylak.model
 
 import io.github.pandyasmit.yorhal.core.crypto.DomainHashRecord
+import io.github.pandyasmit.yorhal.core.design.theme.CornerStyle
+import io.github.pandyasmit.yorhal.core.design.theme.HomeSectionsLayout
 import io.github.pandyasmit.yorhal.core.design.theme.SeedPalette
+import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 import io.github.pandyasmit.yorhal.core.design.theme.ThemeMode
 import io.github.pandyasmit.yorhal.core.storage.LockoutState
 import java.net.URI
 import java.time.Instant
+import java.time.YearMonth
 import java.util.UUID
 
 const val QYLAK_SCHEMA = "qylak-vault-v1"
 const val QYLAK_STEP_UP_PIN_DOMAIN = "qylak-stepup-pin-v1"
+const val PIN_REVEAL_SECONDS = 20
 
 enum class ItemType(val key: String, val plural: String, val singular: String) {
     CARD("card", "Cards", "Card"),
@@ -87,8 +92,13 @@ data class MergePreview(
  * Non-secret UI & lockout preferences stored separately from the encrypted envelope.
  */
 data class AppPrefs(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val palette: SeedPalette = SeedPalette.OCEAN,
+    val tacticalTheme: TacticalTheme = TacticalTheme.MONO,
+    val cornerStyle: CornerStyle = CornerStyle.CHAMFER,
+    val semanticSignals: Boolean = true,
+    val scanlines: Boolean = false,
+    val homeSectionsLayout: HomeSectionsLayout = HomeSectionsLayout.COMPACT,
     val dynamicColor: Boolean = false,
     val blockScreenshots: Boolean = true,
     val clipboardClear: Boolean = true,
@@ -254,6 +264,18 @@ object CardHelpers {
             val host = URI(withScheme).host.orEmpty()
             host.removePrefix("www.")
         }.getOrElse { trimmed.removePrefix("https://").removePrefix("http://").substringBefore("/") }
+    }
+
+    fun isExpiringSoonOrExpired(expiry: String, today: YearMonth = YearMonth.now()): Boolean {
+        val parts = expiry.trim().split("/", "-")
+        if (parts.size != 2) return false
+        val month = parts[0].toIntOrNull() ?: return false
+        val rawYear = parts[1].toIntOrNull() ?: return false
+        if (month !in 1..12) return false
+        val year = if (rawYear < 100) 2000 + rawYear else rawYear
+        if (year !in 2000..2100) return false
+        val ym = runCatching { YearMonth.of(year, month) }.getOrNull() ?: return false
+        return !ym.isAfter(today.plusMonths(2))
     }
 
     fun isSixDigitPin(pin: CharArray): Boolean =
