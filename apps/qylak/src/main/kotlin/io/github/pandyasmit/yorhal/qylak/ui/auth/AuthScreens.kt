@@ -78,6 +78,10 @@ import io.github.pandyasmit.yorhal.core.design.backdrop.AuroraMood
 import io.github.pandyasmit.yorhal.core.design.motion.ExpressiveMotion
 import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalExtraColors
 import io.github.pandyasmit.yorhal.core.design.theme.tabular
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -284,8 +288,11 @@ fun UnlockVaultScreen(
     var autoPrompted by remember { mutableStateOf(false) }
     val shakeX = remember { Animatable(0f) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     LaunchedEffect(error) {
         if (!error.isNullOrBlank()) {
+            showPassForm = true
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             for (x in listOf(-14f, 12f, -9f, 7f, -4f, 0f)) {
                 shakeX.animateTo(x, tween(42))
@@ -293,11 +300,18 @@ fun UnlockVaultScreen(
         }
     }
 
-    // Automatically launch BiometricPrompt on open when enrolled & unlocked.
-    LaunchedEffect(canUseBio, lockoutSec) {
+    // Automatically launch BiometricPrompt only once the window is actually RESUMED.
+    LaunchedEffect(canUseBio, lockoutSec, lifecycleOwner) {
         if (!autoPrompted && canUseBio && lockoutSec == 0) {
-            autoPrompted = true
-            onUnlockBiometric()
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (!autoPrompted) {
+                    delay(120L)
+                    if (!autoPrompted && canUseBio && lockoutSec == 0) {
+                        autoPrompted = true
+                        onUnlockBiometric()
+                    }
+                }
+            }
         }
     }
 

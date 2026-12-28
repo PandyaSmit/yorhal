@@ -15,9 +15,10 @@ import androidx.fragment.app.FragmentActivity
 import io.github.pandyasmit.yorhal.core.crypto.EnvelopeCrypto
 import io.github.pandyasmit.yorhal.core.crypto.SecretZeroizer
 import io.github.pandyasmit.yorhal.core.crypto.WrappedSlot
+import android.os.SystemClock
 import java.security.KeyStore
 import java.security.ProviderException
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -52,22 +53,37 @@ sealed interface BiometricResult {
  */
 object BiometricKeystoreHelper {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-    private val promptOwnerId = AtomicInteger(0)
+    private const val PROMPT_LOCK_STALE_MS = 25_000L
+
+    private data class PromptLock(val ownerId: Int, val acquiredAtElapsedMs: Long)
+    private val activeLock = AtomicReference<PromptLock?>(null)
+
+    fun isPromptActive(): Boolean {
+        val lock = activeLock.get() ?: return false
+        return (SystemClock.elapsedRealtime() - lock.acquiredAtElapsedMs) < PROMPT_LOCK_STALE_MS
+    }
 
     private fun ownerToken(activity: FragmentActivity): Int =
         System.identityHashCode(activity).let { if (it == 0) 1 else it }
 
-    private fun acquirePromptLock(activity: FragmentActivity): Int? {
+    private fun acquirePromptLock(activity: FragmentActivity): PromptLock? {
+        val now = SystemClock.elapsedRealtime()
         val token = ownerToken(activity)
-        val current = promptOwnerId.get()
-        if (current == 0 && promptOwnerId.compareAndSet(0, token)) return token
-        // Allow handoff only when a new activity instance replaces a rotated one.
-        if (current != token && promptOwnerId.compareAndSet(current, token)) return token
-        return null
+        val next = PromptLock(token, now)
+        while (true) {
+            val current = activeLock.get()
+            val expired = current == null || (now - current.acquiredAtElapsedMs) >= PROMPT_LOCK_STALE_MS
+            // Allow acquisition if idle, expired (dropped OEM callback), or handed off to a new Activity instance.
+            if (expired || current!!.ownerId != token) {
+                if (activeLock.compareAndSet(current, next)) return next
+            } else {
+                return null
+            }
+        }
     }
 
-    private fun releasePromptLock(token: Int) {
-        promptOwnerId.compareAndSet(token, 0)
+    private fun releasePromptLock(lock: PromptLock) {
+        activeLock.compareAndSet(lock, null)
     }
 
     private fun canShowPrompt(activity: FragmentActivity): Boolean =
@@ -136,9 +152,9 @@ object BiometricKeystoreHelper {
             .setUserAuthenticationRequired(true)
             .setInvalidatedByBiometricEnrollment(true)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            builder.setUnlockedDeviceRequired(true)
-        }
+        // Do NOT set setUnlockedDeviceRequired(true): per-use AUTH_BIOMETRIC_STRONG already
+        // enforces fresh strong verification on every op, while unlockedDeviceRequired causes
+        // intermittent Keystore denials right after waking from lockscreen on several OEM ROMs.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
         } else {
@@ -152,9 +168,9 @@ object BiometricKeystoreHelper {
         return keyGen.generateKey()
     }
 
-    private fun createFreshKey(alias: String): SecretKey {
+    private fun createFreshKey(alias: String, preferStrongBox: Boolean): SecretKey {
         deleteKey(alias)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        return if (preferStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 generateKey(alias, useStrongBox = true)
             } catch (_: StrongBoxUnavailableException) {
@@ -163,6 +179,7 @@ object BiometricKeystoreHelper {
                 generateKey(alias, useStrongBox = false)
             }
         } else {
+            // Prefer hardware TEE by default for reliable AES-GCM + AAD decrypt across all OEMs.
             generateKey(alias, useStrongBox = false)
         }
     }
@@ -174,6 +191,7 @@ object BiometricKeystoreHelper {
         title: String,
         subtitle: String,
         negativeText: String = "Cancel",
+        preferStrongBox: Boolean = false,
         onResult: (BiometricResult) -> Unit,
     ) {
         if (capability(activity) != BiometricCapability.READY) {
@@ -192,13 +210,13 @@ object BiometricKeystoreHelper {
 
         val stagingAlias = EnvelopeCrypto.generateBioKeyAlias()
         val cipher = try {
-            val key = createFreshKey(stagingAlias)
+            val key = createFreshKey(stagingAlias, preferStrongBox)
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             deleteKey(stagingAlias)
             releasePromptLock(lock)
             SecretZeroizer.wipe(dekCopy)
-            onResult(BiometricResult.Error("Could not initialize hardware Keystore key."))
+            onResult(BiometricResult.Error("Could not initialize hardware Keystore key (${e.javaClass.simpleName})."))
             return
         }
 
@@ -222,8 +240,8 @@ object BiometricKeystoreHelper {
                         )
                         enrolled = true
                         onResult(BiometricResult.Enrolled(slot))
-                    } catch (_: Exception) {
-                        onResult(BiometricResult.Error("Failed to bind biometric key."))
+                    } catch (e: Exception) {
+                        onResult(BiometricResult.Error("Failed to bind biometric key (${e.javaClass.simpleName})."))
                     } finally {
                         if (!enrolled) deleteKey(stagingAlias)
                         SecretZeroizer.wipe(dekCopy)
@@ -276,8 +294,12 @@ object BiometricKeystoreHelper {
                 try {
                     val dek = EnvelopeCrypto.unwrapDekWithCipher(slot, authedCipher, schema)
                     onResult(BiometricResult.Unlocked(dek))
-                } catch (_: Exception) {
-                    onResult(BiometricResult.Error("Could not decrypt key. Use your passphrase."))
+                } catch (e: Exception) {
+                    onResult(
+                        BiometricResult.Error(
+                            "Could not decrypt key (${e.javaClass.simpleName}). Unlock with passphrase and re-enable biometric.",
+                        ),
+                    )
                 }
             },
             onResult = onResult,

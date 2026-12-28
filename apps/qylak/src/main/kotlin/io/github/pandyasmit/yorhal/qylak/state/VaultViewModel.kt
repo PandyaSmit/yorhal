@@ -346,9 +346,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                                         authError = null,
                                     )
                                 }
-                            }.onFailure {
+                            }.onFailure { err ->
                                 SecretZeroizer.wipe(res.dek)
-                                _state.update { it.copy(authError = "Biometric unlock failed. Use your passphrase.") }
+                                _state.update { it.copy(authError = "Biometric unlock failed (${err.javaClass.simpleName}). Use your passphrase.") }
                             }
                         }
                     }
@@ -368,8 +368,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun enableBiometric(activity: FragmentActivity) {
         val dekCopy = activeDek?.copyOf() ?: return
-        val currentEnv = envelope ?: run { SecretZeroizer.wipe(dekCopy); return }
-        val oldAlias = currentEnv.biometricSlot?.keyAlias
+        if (envelope == null) {
+            SecretZeroizer.wipe(dekCopy)
+            return
+        }
         BiometricKeystoreHelper.enroll(
             activity = activity,
             schema = QYLAK_SCHEMA,
@@ -379,19 +381,29 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             onResult = { res ->
                 when (res) {
                     is BiometricResult.Enrolled -> {
-                        val updated = currentEnv.copy(biometricSlot = res.slot, updatedAt = Instant.now().toString())
                         viewModelScope.launch {
+                            var oldAlias: String? = null
+                            var updatedEnv: EncryptedEnvelope? = null
                             saveMutex.withLock {
+                                val latest = envelope ?: return@withLock
+                                oldAlias = latest.biometricSlot?.keyAlias
+                                val updated = latest.copy(biometricSlot = res.slot, updatedAt = Instant.now().toString())
                                 withContext(Dispatchers.IO) { repository.envelopeStore.save(updated) }
+                                envelope = updated
+                                updatedEnv = updated
+                            }
+                            val saved = updatedEnv ?: run {
+                                BiometricKeystoreHelper.deleteKey(res.slot.keyAlias ?: return@launch)
+                                return@launch
                             }
                             if (oldAlias != null && oldAlias != res.slot.keyAlias) {
-                                BiometricKeystoreHelper.deleteKey(oldAlias)
+                                BiometricKeystoreHelper.deleteKey(oldAlias!!)
                             }
-                            envelope = updated
                             _state.update {
                                 it.copy(
                                     hasBiometricSlot = true,
-                                    keySecurityLevel = keyLevelFor(updated),
+                                    keySecurityLevel = keyLevelFor(saved),
+                                    authError = null,
                                     bannerMessage = "Biometric unlock enabled",
                                 )
                             }
@@ -405,15 +417,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun disableBiometric() {
-        val currentEnv = envelope ?: return
-        val oldAlias = currentEnv.biometricSlot?.keyAlias
-        val updated = currentEnv.copy(biometricSlot = null, updatedAt = Instant.now().toString())
         viewModelScope.launch {
+            var oldAlias: String? = null
             saveMutex.withLock {
+                val latest = envelope ?: return@withLock
+                oldAlias = latest.biometricSlot?.keyAlias
+                val updated = latest.copy(biometricSlot = null, updatedAt = Instant.now().toString())
                 withContext(Dispatchers.IO) { repository.envelopeStore.save(updated) }
+                envelope = updated
             }
-            if (oldAlias != null) BiometricKeystoreHelper.deleteKey(oldAlias)
-            envelope = updated
+            if (oldAlias != null) BiometricKeystoreHelper.deleteKey(oldAlias!!)
             _state.update {
                 it.copy(
                     hasBiometricSlot = false,
@@ -425,13 +438,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun clearBiometricSlot() {
-        val currentEnv = envelope ?: return
-        val updated = currentEnv.copy(biometricSlot = null, updatedAt = Instant.now().toString())
         viewModelScope.launch {
+            var oldAlias: String? = null
             saveMutex.withLock {
+                val latest = envelope ?: return@withLock
+                oldAlias = latest.biometricSlot?.keyAlias
+                val updated = latest.copy(biometricSlot = null, updatedAt = Instant.now().toString())
                 withContext(Dispatchers.IO) { repository.envelopeStore.save(updated) }
+                envelope = updated
             }
-            envelope = updated
+            if (oldAlias != null) BiometricKeystoreHelper.deleteKey(oldAlias!!)
             _state.update { it.copy(hasBiometricSlot = false, keySecurityLevel = KeySecurityLevel.UNKNOWN) }
         }
     }
@@ -502,7 +518,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppPaused() {
-        if (_state.value.status == VaultStatus.Unlocked) {
+        if (_state.value.status == VaultStatus.Unlocked && !BiometricKeystoreHelper.isPromptActive()) {
             pausedAtElapsedMs = SystemClock.elapsedRealtime()
             hideRevealedSecret()
             _state.update { it.copy(privacyVeilVisible = true) }
@@ -603,17 +619,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         message: String? = null,
     ) {
         val gen = sessionGeneration
-        val currentEnv = envelope ?: return
+        if (envelope == null) return
         val dekCopy = activeDek?.copyOf() ?: return
         _state.update { it.copy(items = items, audit = SecurityAudit.analyze(items)) }
         viewModelScope.launch {
             try {
                 saveMutex.withLock {
                     if (gen != sessionGeneration) return@withLock
+                    val latestEnv = envelope ?: return@withLock
                     val savedEnv = withContext(Dispatchers.IO) {
                         val plain = VaultRepository.encodePayloadBytes(items, pinRecord)
                         try {
-                            val updated = EnvelopeCrypto.updatePayload(currentEnv, dekCopy, plain)
+                            val updated = EnvelopeCrypto.updatePayload(latestEnv, dekCopy, plain)
                             repository.envelopeStore.save(updated)
                             updated
                         } finally {

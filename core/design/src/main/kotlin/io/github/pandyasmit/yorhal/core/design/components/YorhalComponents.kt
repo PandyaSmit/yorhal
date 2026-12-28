@@ -175,27 +175,46 @@ fun YorhalBentoTile(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, ExpressiveMotion.fastSpatial(), label = "bentoScale")
 
-    Box(
+    Surface(
         modifier = modifier
+            .fillMaxWidth()
             .height(114.dp)
-            .scale(scale)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(startColor, endColor)))
-            .clickable(
-                interactionSource = interaction,
-                indication = ripple(color = Color.White),
-                onClick = onClick,
-            ),
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        shape = RoundedCornerShape(24.dp),
+        color = startColor,
+        contentColor = Color.White,
+        shadowElevation = 2.dp,
     ) {
-        if (subtleCornerCircle) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(color = Color.White),
+                    onClick = onClick,
+                ),
+        ) {
+            // Draw gradient inside an unconditional Canvas on every tile so plain tiles
+            // (Cards, PINs, Notes) and circle-accented tiles share the exact same render path.
             Canvas(Modifier.matchParentSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.11f),
-                    radius = size.height * 0.56f,
-                    center = Offset(size.width * 0.94f, size.height * 0.10f),
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(startColor, endColor),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
+                    ),
                 )
+                if (subtleCornerCircle) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.11f),
+                        radius = size.height * 0.56f,
+                        center = Offset(size.width * 0.94f, size.height * 0.10f),
+                    )
+                }
             }
-        }
         Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -238,6 +257,7 @@ fun YorhalBentoTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
         }
     }
 }

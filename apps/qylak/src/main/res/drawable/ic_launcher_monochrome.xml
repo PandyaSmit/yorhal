@@ -3,9 +3,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Android 13+ Material You monochrome icon with non-overlapping evenOdd keyhole cutout -->
-    <path
-        android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M54,28 L74,36 L74,53 C74,65.5 65.5,75.8 54,80 C42.5,75.8 34,65.5 34,53 L34,36 Z M51,54.8 A6.5,6.5 0 1,1 57,54.8 L59,66 L49,66 Z" />
+    <!-- Android 13+ Material You monochrome layer matching QylakBrandEmblem -->
+    <group
+        android:scaleX="2.25"
+        android:scaleY="2.25"
+        android:translateX="27"
+        android:translateY="27">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M11.3,2.26 L5.3,4.51 C4.52,4.81 4.0,5.55 4.0,6.39 v4.7 c0.0,4.83 3.13,9.37 7.43,10.75 c0.37,0.12 0.77,0.12 1.14,0.0 c4.3,-1.38 7.43,-5.91 7.43,-10.75 v-4.7 c0.0,-0.83 -0.52,-1.58 -1.3,-1.87 l-6.0,-2.25 C12.25,2.09 11.75,2.09 11.3,2.26 Z" />
+    </group>
 </vector>
