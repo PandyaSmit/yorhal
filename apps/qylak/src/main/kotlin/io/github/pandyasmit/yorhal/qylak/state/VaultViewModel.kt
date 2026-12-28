@@ -13,15 +13,23 @@ import io.github.pandyasmit.yorhal.core.crypto.SecretZeroizer
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricCapability
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricKeystoreHelper
 import io.github.pandyasmit.yorhal.core.crypto.android.BiometricResult
+import io.github.pandyasmit.yorhal.core.crypto.android.KeySecurityLevel
 import io.github.pandyasmit.yorhal.core.design.theme.SeedPalette
 import io.github.pandyasmit.yorhal.core.design.theme.ThemeMode
 import io.github.pandyasmit.yorhal.core.storage.EnvelopeLoadResult
 import io.github.pandyasmit.yorhal.core.storage.LockoutPolicy
 import io.github.pandyasmit.yorhal.qylak.clipboard.SensitiveClipboardManager
+import io.github.pandyasmit.yorhal.qylak.crypto.SecurityAudit
+import io.github.pandyasmit.yorhal.qylak.crypto.VaultAuditReport
+import io.github.pandyasmit.yorhal.qylak.data.InteropCodecs
 import io.github.pandyasmit.yorhal.qylak.data.VaultRepository
 import io.github.pandyasmit.yorhal.qylak.model.AppPrefs
 import io.github.pandyasmit.yorhal.qylak.model.AutoLockOption
 import io.github.pandyasmit.yorhal.qylak.model.CardHelpers
+import io.github.pandyasmit.yorhal.qylak.model.ConflictMode
+import io.github.pandyasmit.yorhal.qylak.model.ExportFormat
+import io.github.pandyasmit.yorhal.qylak.model.ItemType
+import io.github.pandyasmit.yorhal.qylak.model.MergePreview
 import io.github.pandyasmit.yorhal.qylak.model.QYLAK_SCHEMA
 import io.github.pandyasmit.yorhal.qylak.model.QYLAK_STEP_UP_PIN_DOMAIN
 import io.github.pandyasmit.yorhal.qylak.model.SensitiveField
@@ -57,24 +65,35 @@ data class RevealedSecret(
 data class PendingStepUp(
     val title: String,
     val subtitle: String,
+    val requirePassphraseOnly: Boolean = false,
     val onVerified: () -> Unit,
+)
+
+data class ClipboardCountdown(
+    val label: String,
+    val remainingSec: Int,
 )
 
 data class VaultUiState(
     val status: VaultStatus = VaultStatus.Loading,
     val prefs: AppPrefs = AppPrefs(),
     val items: List<VaultItem> = emptyList(),
+    val audit: VaultAuditReport = VaultAuditReport(score = 100),
     val hasBiometricSlot: Boolean = false,
+    val keySecurityLevel: KeySecurityLevel = KeySecurityLevel.UNKNOWN,
     val biometricCapability: BiometricCapability = BiometricCapability.UNAVAILABLE,
     val hasStepUpPin: Boolean = false,
     val busy: Boolean = false,
     val authError: String? = null,
     val bannerMessage: String? = null,
+    val undoAvailableLabel: String? = null,
     val privacyVeilVisible: Boolean = false,
     val vaultLockoutSec: Int = 0,
     val stepUpLockoutSec: Int = 0,
     val revealed: RevealedSecret? = null,
+    val clipboardCountdown: ClipboardCountdown? = null,
     val pendingStepUp: PendingStepUp? = null,
+    val pendingImport: MergePreview? = null,
 )
 
 class VaultViewModel(application: Application) : AndroidViewModel(application) {
@@ -89,8 +108,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private var stepUpPinRecord: DomainHashRecord? = null
     private var sessionGeneration: Long = 0L
     private var pausedAtElapsedMs: Long? = null
+    private var lastDeletedItem: VaultItem? = null
+
     private var revealTimerJob: Job? = null
     private var lockoutTimerJob: Job? = null
+    private var undoTimerJob: Job? = null
+    private var clipboardTimerJob: Job? = null
 
     init {
         refreshFromDisk()
@@ -99,6 +122,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private fun currentBootCount(): Int = runCatching {
         Settings.Global.getInt(getApplication<Application>().contentResolver, Settings.Global.BOOT_COUNT, -1)
     }.getOrDefault(-1)
+
+    private fun keyLevelFor(env: EncryptedEnvelope?): KeySecurityLevel {
+        val alias = env?.biometricSlot?.keyAlias ?: return KeySecurityLevel.UNKNOWN
+        return BiometricKeystoreHelper.keySecurityLevel(alias)
+    }
 
     private fun refreshFromDisk() {
         viewModelScope.launch {
@@ -110,13 +138,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 EnvelopeLoadResult.Missing -> {
                     envelope = null
                     _state.update {
-                        it.copy(
-                            status = VaultStatus.NeedsSetup,
-                            prefs = prefs,
-                            biometricCapability = bioCap,
-                            hasBiometricSlot = false,
-                            authError = null,
-                        )
+                        it.copy(status = VaultStatus.NeedsSetup, prefs = prefs, biometricCapability = bioCap, hasBiometricSlot = false)
                     }
                 }
                 is EnvelopeLoadResult.Loaded -> {
@@ -127,7 +149,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                             prefs = prefs,
                             biometricCapability = bioCap,
                             hasBiometricSlot = result.envelope.biometricSlot != null,
-                            authError = null,
+                            keySecurityLevel = keyLevelFor(result.envelope),
                         )
                     }
                     startLockoutTicker()
@@ -135,12 +157,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 is EnvelopeLoadResult.Corrupt -> {
                     envelope = null
                     _state.update {
-                        it.copy(
-                            status = VaultStatus.Corrupt(result.reason),
-                            prefs = prefs,
-                            biometricCapability = bioCap,
-                            hasBiometricSlot = false,
-                        )
+                        it.copy(status = VaultStatus.Corrupt(result.reason), prefs = prefs, biometricCapability = bioCap, hasBiometricSlot = false)
                     }
                 }
             }
@@ -165,6 +182,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearBanner() = _state.update { it.copy(bannerMessage = null) }
+    fun showBanner(message: String) = _state.update { it.copy(bannerMessage = message) }
     fun clearAuthError() = _state.update { it.copy(authError = null) }
 
     fun createVault(passphrase: CharArray, includeSamples: Boolean) {
@@ -200,11 +218,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     status = VaultStatus.Unlocked,
                     items = result.third,
+                    audit = SecurityAudit.analyze(result.third),
                     hasBiometricSlot = false,
                     hasStepUpPin = false,
                     busy = false,
-                    authError = null,
-                    bannerMessage = if (includeSamples) "Vault created with sample items" else "Vault created",
+                    bannerMessage = if (includeSamples) "Vault ready with sample items" else "Encrypted vault created",
                 )
             }
         }
@@ -215,17 +233,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             SecretZeroizer.wipe(passphrase)
             return
         }
-        val nowEpoch = System.currentTimeMillis()
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val boot = currentBootCount()
-        val remMs = LockoutPolicy.remainingLockoutMs(_state.value.prefs.vaultLockout, nowEpoch, nowElapsed, boot)
+        val remMs = LockoutPolicy.remainingLockoutMs(
+            _state.value.prefs.vaultLockout,
+            System.currentTimeMillis(),
+            SystemClock.elapsedRealtime(),
+            currentBootCount(),
+        )
         if (remMs > 0L) {
             SecretZeroizer.wipe(passphrase)
             startLockoutTicker()
             _state.update { it.copy(authError = "Too many attempts. Wait ${(remMs + 999) / 1000}s.") }
             return
         }
-
         val gen = sessionGeneration
         _state.update { it.copy(busy = true, authError = null) }
         viewModelScope.launch {
@@ -257,26 +276,25 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         status = VaultStatus.Unlocked,
                         items = payload.items,
+                        audit = SecurityAudit.analyze(payload.items),
                         hasStepUpPin = payload.stepUpPin != null,
                         hasBiometricSlot = env.biometricSlot != null,
+                        keySecurityLevel = keyLevelFor(env),
                         busy = false,
                         authError = null,
                     )
                 }
             }.onFailure {
-                val updatedLockout = LockoutPolicy.recordFailure(
+                val updated = LockoutPolicy.recordFailure(
                     _state.value.prefs.vaultLockout,
                     System.currentTimeMillis(),
                     SystemClock.elapsedRealtime(),
                     currentBootCount(),
                 )
-                updatePrefs { it.copy(vaultLockout = updatedLockout) }
+                updatePrefs { it.copy(vaultLockout = updated) }
                 startLockoutTicker()
                 _state.update {
-                    it.copy(
-                        busy = false,
-                        authError = "Incorrect passphrase. Attempt ${updatedLockout.failedAttempts}.",
-                    )
+                    it.copy(busy = false, authError = "Incorrect passphrase. Attempt ${updated.failedAttempts}.")
                 }
             }
         }
@@ -322,7 +340,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                                     it.copy(
                                         status = VaultStatus.Unlocked,
                                         items = payload.items,
+                                        audit = SecurityAudit.analyze(payload.items),
                                         hasStepUpPin = payload.stepUpPin != null,
+                                        keySecurityLevel = keyLevelFor(env),
                                         authError = null,
                                     )
                                 }
@@ -334,7 +354,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     BiometricResult.KeyInvalidated -> {
                         clearBiometricSlot()
-                        _state.update { it.copy(authError = "Device biometrics changed. Use your passphrase and re-enable.") }
+                        _state.update { it.copy(authError = "Biometrics changed. Unlock with passphrase and re-enable.") }
                     }
                     is BiometricResult.Error -> _state.update { it.copy(authError = res.message) }
                     BiometricResult.Cancelled,
@@ -348,10 +368,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun enableBiometric(activity: FragmentActivity) {
         val dekCopy = activeDek?.copyOf() ?: return
-        val currentEnv = envelope ?: run {
-            SecretZeroizer.wipe(dekCopy)
-            return
-        }
+        val currentEnv = envelope ?: run { SecretZeroizer.wipe(dekCopy); return }
         val oldAlias = currentEnv.biometricSlot?.keyAlias
         BiometricKeystoreHelper.enroll(
             activity = activity,
@@ -362,10 +379,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             onResult = { res ->
                 when (res) {
                     is BiometricResult.Enrolled -> {
-                        val updated = currentEnv.copy(
-                            biometricSlot = res.slot,
-                            updatedAt = Instant.now().toString(),
-                        )
+                        val updated = currentEnv.copy(biometricSlot = res.slot, updatedAt = Instant.now().toString())
                         viewModelScope.launch {
                             saveMutex.withLock {
                                 withContext(Dispatchers.IO) { repository.envelopeStore.save(updated) }
@@ -377,6 +391,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                             _state.update {
                                 it.copy(
                                     hasBiometricSlot = true,
+                                    keySecurityLevel = keyLevelFor(updated),
                                     bannerMessage = "Biometric unlock enabled",
                                 )
                             }
@@ -399,7 +414,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (oldAlias != null) BiometricKeystoreHelper.deleteKey(oldAlias)
             envelope = updated
-            _state.update { it.copy(hasBiometricSlot = false, bannerMessage = "Biometric unlock disabled") }
+            _state.update {
+                it.copy(
+                    hasBiometricSlot = false,
+                    keySecurityLevel = KeySecurityLevel.UNKNOWN,
+                    bannerMessage = "Biometric unlock disabled",
+                )
+            }
         }
     }
 
@@ -411,13 +432,57 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { repository.envelopeStore.save(updated) }
             }
             envelope = updated
-            _state.update { it.copy(hasBiometricSlot = false) }
+            _state.update { it.copy(hasBiometricSlot = false, keySecurityLevel = KeySecurityLevel.UNKNOWN) }
+        }
+    }
+
+    fun changeMasterPassphrase(newPassphrase: CharArray, onDone: (String?) -> Unit) {
+        if (newPassphrase.size < 8) {
+            SecretZeroizer.wipe(newPassphrase)
+            onDone("Use at least 8 characters.")
+            return
+        }
+        val itemsSnapshot = _state.value.items
+        val pinSnapshot = stepUpPinRecord
+        val oldAlias = envelope?.biometricSlot?.keyAlias
+        val gen = sessionGeneration
+        viewModelScope.launch {
+            val rotated = withContext(Dispatchers.IO) {
+                val plain = VaultRepository.encodePayloadBytes(itemsSnapshot, pinSnapshot)
+                try {
+                    EnvelopeCrypto.rotatePassphraseAndDek(QYLAK_SCHEMA, newPassphrase, plain)
+                } finally {
+                    SecretZeroizer.wipe(plain)
+                    SecretZeroizer.wipe(newPassphrase)
+                }
+            }
+            saveMutex.withLock {
+                if (gen != sessionGeneration) {
+                    SecretZeroizer.wipe(rotated.second)
+                    return@withLock
+                }
+                withContext(Dispatchers.IO) { repository.envelopeStore.save(rotated.first) }
+                if (oldAlias != null) BiometricKeystoreHelper.deleteKey(oldAlias)
+                envelope = rotated.first
+                SecretZeroizer.wipe(activeDek)
+                activeDek = rotated.second
+                _state.update {
+                    it.copy(
+                        hasBiometricSlot = false,
+                        keySecurityLevel = KeySecurityLevel.UNKNOWN,
+                        bannerMessage = "Passphrase rotated (re-enable biometric if used)",
+                    )
+                }
+                onDone(null)
+            }
         }
     }
 
     fun lockVault() {
         sessionGeneration += 1L
         hideRevealedSecret()
+        undoTimerJob?.cancel()
+        lastDeletedItem = null
         SecretZeroizer.wipe(activeDek)
         activeDek = null
         stepUpPinRecord = null
@@ -425,8 +490,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 status = if (envelope != null) VaultStatus.Locked else VaultStatus.NeedsSetup,
                 items = emptyList(),
+                audit = VaultAuditReport(score = 100),
                 hasStepUpPin = false,
                 pendingStepUp = null,
+                pendingImport = null,
+                undoAvailableLabel = null,
                 privacyVeilVisible = false,
                 authError = null,
             )
@@ -461,14 +529,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun upsertItem(item: VaultItem) {
         val now = Instant.now().toString()
-        val updatedItem = item.copy(updatedAt = now)
         val current = _state.value.items
-        val idx = current.indexOfFirst { it.id == updatedItem.id }
-        val nextList = if (idx >= 0) {
-            current.toMutableList().apply { set(idx, updatedItem) }
+        val idx = current.indexOfFirst { it.id == item.id }
+        val existing = if (idx >= 0) current[idx] else null
+
+        // Track last 5 previous passwords automatically when a LOGIN password changes.
+        val updatedHistory = if (
+            item.type == ItemType.LOGIN &&
+            existing != null &&
+            existing.password.isNotBlank() &&
+            existing.password != item.password
+        ) {
+            (listOf(existing.password) + existing.passwordHistory.filter { it != existing.password }).take(5)
         } else {
-            current + updatedItem
+            item.passwordHistory.take(5)
         }
+
+        val updatedItem = item.copy(updatedAt = now, passwordHistory = updatedHistory)
+        val nextList = if (idx >= 0) current.toMutableList().apply { set(idx, updatedItem) } else current + updatedItem
         persistPayload(nextList, stepUpPinRecord, message = if (idx >= 0) "Saved changes" else "Added ${item.type.singular}")
     }
 
@@ -479,10 +557,34 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         persistPayload(nextList, stepUpPinRecord)
     }
 
-    fun deleteItem(itemId: String) {
+    fun deleteItemWithUndo(itemId: String) {
+        val target = _state.value.items.firstOrNull { it.id == itemId } ?: return
         if (_state.value.revealed?.itemId == itemId) hideRevealedSecret()
+        lastDeletedItem = target
         val nextList = _state.value.items.filterNot { it.id == itemId }
-        persistPayload(nextList, stepUpPinRecord, message = "Item deleted")
+        persistPayload(nextList, stepUpPinRecord)
+        undoTimerJob?.cancel()
+        _state.update { it.copy(undoAvailableLabel = "Deleted ${target.displayTitle()}") }
+        undoTimerJob = viewModelScope.launch {
+            delay(5_000L)
+            lastDeletedItem = null
+            _state.update { it.copy(undoAvailableLabel = null) }
+        }
+    }
+
+    fun undoDelete() {
+        val item = lastDeletedItem ?: return
+        lastDeletedItem = null
+        undoTimerJob?.cancel()
+        val nextList = _state.value.items + item
+        persistPayload(nextList, stepUpPinRecord, message = "Restored ${item.displayTitle()}")
+        _state.update { it.copy(undoAvailableLabel = null) }
+    }
+
+    fun dismissUndo() {
+        lastDeletedItem = null
+        undoTimerJob?.cancel()
+        _state.update { it.copy(undoAvailableLabel = null) }
     }
 
     fun loadSampleItems() {
@@ -503,7 +605,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val gen = sessionGeneration
         val currentEnv = envelope ?: return
         val dekCopy = activeDek?.copyOf() ?: return
-        _state.update { it.copy(items = items) }
+        _state.update { it.copy(items = items, audit = SecurityAudit.analyze(items)) }
         viewModelScope.launch {
             try {
                 saveMutex.withLock {
@@ -535,47 +637,102 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Reveal Lock (Step-Up Verification) ---
+    // --- Backup & Interoperability ---
 
-    fun requestStepUp(title: String, subtitle: String, onVerified: () -> Unit) {
-        _state.update {
-            it.copy(pendingStepUp = PendingStepUp(title = title, subtitle = subtitle, onVerified = onVerified))
+    fun buildExportContent(
+        format: ExportFormat,
+        passphraseForEncrypted: CharArray? = null,
+        onReady: (Result<String>) -> Unit,
+    ) {
+        val itemsSnapshot = _state.value.items
+        val pinSnapshot = stepUpPinRecord
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    when (format) {
+                        ExportFormat.QYLAK_ENCRYPTED -> {
+                            val pw = requireNotNull(passphraseForEncrypted) { "Backup passphrase required." }
+                            try {
+                                VaultRepository.exportEncryptedBackup(itemsSnapshot, pw, pinSnapshot)
+                            } finally {
+                                SecretZeroizer.wipe(pw)
+                            }
+                        }
+                        ExportFormat.BITWARDEN_JSON -> InteropCodecs.exportBitwardenJson(itemsSnapshot)
+                        ExportFormat.CHROME_LOGIN_CSV -> InteropCodecs.exportChromeLoginCsv(itemsSnapshot)
+                    }
+                }
+            }
+            onReady(result)
         }
     }
 
-    fun dismissStepUp() {
-        _state.update { it.copy(pendingStepUp = null) }
+    fun markBackupCompleted(formatLabel: String) {
+        updatePrefs { it.copy(lastBackupEpochMs = System.currentTimeMillis()) }
+        _state.update { it.copy(bannerMessage = "Exported $formatLabel") }
     }
 
-    fun revealAfterStepUp(itemId: String, field: SensitiveField) {
-        val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
-        requestStepUp(
-            title = "Reveal $fieldLabel",
-            subtitle = "Confirm identity to show this $fieldLabel for 20s",
-        ) {
-            startRevealCountdown(itemId, field)
+    fun isEncryptedBackupText(rawText: String): Boolean =
+        EnvelopeCrypto.isEncryptedEnvelope(rawText, expectedSchema = QYLAK_SCHEMA)
+
+    fun previewPlainImport(fileName: String, rawText: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    VaultRepository.parseAnyImportPreview(fileName, rawText, _state.value.items, sourceEncrypted = false)
+                }
+            }
+            result.onSuccess { preview ->
+                _state.update { it.copy(pendingImport = preview) }
+            }.onFailure { err ->
+                onError(err.message ?: "Could not parse import file.")
+            }
         }
     }
 
-    fun copySensitiveAfterStepUp(itemId: String, field: SensitiveField, value: String) {
-        val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
-        requestStepUp(
-            title = "Copy $fieldLabel",
-            subtitle = "Confirm identity to copy this $fieldLabel",
-        ) {
-            val prefs = _state.value.prefs
-            SensitiveClipboardManager.copy(
-                context = getApplication(),
-                label = fieldLabel,
-                value = value,
-                sensitive = true,
-                autoClear = prefs.clipboardClear,
-                timeoutSec = prefs.clipboardTimeoutSec,
-            )
-            _state.update { it.copy(bannerMessage = "$fieldLabel copied (auto-clears)") }
-            startRevealCountdown(itemId, field)
+    fun decryptAndPreviewEncryptedImport(
+        fileName: String,
+        rawJson: String,
+        passphrase: CharArray,
+        onResult: (String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val plain = VaultRepository.decryptEncryptedBackup(rawJson, passphrase)
+                    try {
+                        VaultRepository.parseAnyImportPreview(
+                            fileName = fileName,
+                            rawText = String(plain, Charsets.UTF_8),
+                            existingItems = _state.value.items,
+                            sourceEncrypted = true,
+                        )
+                    } finally {
+                        SecretZeroizer.wipe(plain)
+                    }
+                }.also {
+                    SecretZeroizer.wipe(passphrase)
+                }
+            }
+            res.onSuccess { preview ->
+                _state.update { it.copy(pendingImport = preview) }
+                onResult(null)
+            }.onFailure {
+                onResult("Wrong backup passphrase or damaged file.")
+            }
         }
     }
+
+    fun dismissImportPreview() = _state.update { it.copy(pendingImport = null) }
+
+    fun commitImport(mode: ConflictMode) {
+        val preview = _state.value.pendingImport ?: return
+        val merged = VaultRepository.mergeById(_state.value.items, preview.incomingItems, mode)
+        _state.update { it.copy(pendingImport = null) }
+        persistPayload(merged, stepUpPinRecord, message = "Imported ${preview.incomingItems.size} item(s)")
+    }
+
+    // --- Clipboard & Countdown ---
 
     fun copyText(label: String, value: String, sensitive: Boolean) {
         val prefs = _state.value.prefs
@@ -587,8 +744,57 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             autoClear = prefs.clipboardClear,
             timeoutSec = prefs.clipboardTimeoutSec,
         )
+        if (sensitive && prefs.clipboardClear) {
+            startClipboardCountdown(label, prefs.clipboardTimeoutSec)
+        } else {
+            _state.update { it.copy(bannerMessage = "$label copied") }
+        }
+    }
+
+    fun clearClipboardNow() {
+        SensitiveClipboardManager.clearNowIfOwned(getApplication())
+        clipboardTimerJob?.cancel()
+        _state.update { it.copy(clipboardCountdown = null, bannerMessage = "Clipboard cleared") }
+    }
+
+    private fun startClipboardCountdown(label: String, seconds: Int) {
+        clipboardTimerJob?.cancel()
+        clipboardTimerJob = viewModelScope.launch {
+            for (rem in seconds downTo 1) {
+                _state.update { it.copy(clipboardCountdown = ClipboardCountdown(label, rem)) }
+                delay(1000L)
+            }
+            _state.update { it.copy(clipboardCountdown = null) }
+        }
+    }
+
+    // --- Reveal Lock (Step-Up Verification) ---
+
+    fun requestStepUp(
+        title: String,
+        subtitle: String,
+        requirePassphraseOnly: Boolean = false,
+        onVerified: () -> Unit,
+    ) {
         _state.update {
-            it.copy(bannerMessage = if (sensitive) "$label copied (auto-clears)" else "$label copied")
+            it.copy(pendingStepUp = PendingStepUp(title, subtitle, requirePassphraseOnly, onVerified))
+        }
+    }
+
+    fun dismissStepUp() = _state.update { it.copy(pendingStepUp = null) }
+
+    fun revealAfterStepUp(itemId: String, field: SensitiveField) {
+        val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
+        requestStepUp("Reveal $fieldLabel", "Confirm identity to show this $fieldLabel for 20s") {
+            startRevealCountdown(itemId, field)
+        }
+    }
+
+    fun copySensitiveAfterStepUp(itemId: String, field: SensitiveField, value: String) {
+        val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
+        requestStepUp("Copy $fieldLabel", "Confirm identity to copy this $fieldLabel") {
+            copyText(fieldLabel, value, sensitive = true)
+            startRevealCountdown(itemId, field)
         }
     }
 
@@ -763,6 +969,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun wipeVaultAndReset() {
         sessionGeneration += 1L
         hideRevealedSecret()
+        undoTimerJob?.cancel()
+        clipboardTimerJob?.cancel()
         SensitiveClipboardManager.clearNowIfOwned(getApplication())
         SecretZeroizer.wipe(activeDek)
         activeDek = null
@@ -773,6 +981,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val resetPrefs = _state.value.prefs.copy(
                 vaultLockout = LockoutPolicy.reset(),
                 stepUpLockout = LockoutPolicy.reset(),
+                lastBackupEpochMs = 0L,
             )
             repository.savePrefs(resetPrefs)
             _state.update {
@@ -787,6 +996,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         hideRevealedSecret()
+        undoTimerJob?.cancel()
+        clipboardTimerJob?.cancel()
         SecretZeroizer.wipe(activeDek)
         activeDek = null
         super.onCleared()

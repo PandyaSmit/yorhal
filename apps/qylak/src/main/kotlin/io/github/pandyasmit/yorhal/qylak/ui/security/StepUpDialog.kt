@@ -34,13 +34,16 @@ fun StepUpDialog(
     subtitle: String,
     hasBiometric: Boolean,
     hasStepUpPin: Boolean,
+    requirePassphraseOnly: Boolean = false,
     stepUpLockoutSec: Int,
     onBiometric: ((String) -> Unit) -> Unit,
     onVerifyPin: (CharArray, (Boolean, String?) -> Unit) -> Unit,
     onVerifyPassphrase: (CharArray, (Boolean, String?) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var usePassphrase by remember { mutableStateOf(!hasStepUpPin) }
+    var usePassphrase by remember(requirePassphraseOnly, hasStepUpPin) {
+        mutableStateOf(requirePassphraseOnly || !hasStepUpPin)
+    }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
@@ -52,7 +55,7 @@ fun StepUpDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                if (hasBiometric) {
+                if (hasBiometric && !requirePassphraseOnly) {
                     OutlinedButton(
                         onClick = { onBiometric { msg -> error = msg } },
                         modifier = Modifier.fillMaxWidth(),
@@ -88,7 +91,7 @@ fun StepUpDialog(
                     Text(error!!, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
 
-                if (hasStepUpPin) {
+                if (hasStepUpPin && !requirePassphraseOnly) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = {
                             usePassphrase = !usePassphrase

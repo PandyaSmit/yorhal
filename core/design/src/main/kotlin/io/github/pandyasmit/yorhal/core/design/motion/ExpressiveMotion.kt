@@ -2,8 +2,18 @@ package io.github.pandyasmit.yorhal.core.design.motion
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * Dual spring motion physics for Material 3 Expressive:
@@ -25,4 +35,30 @@ object ExpressiveMotion {
             1f,
         ) == 0f
     }.getOrDefault(false)
+}
+
+/**
+ * Lightweight staggered spring entrance driven strictly via `graphicsLayer` (zero layout thrash).
+ */
+fun Modifier.expressiveEntrance(index: Int, maxStagger: Int = 7): Modifier = composed {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) { ExpressiveMotion.isReducedMotion(context) }
+    val density = LocalDensity.current
+    val progress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(Unit) {
+        if (!reducedMotion) {
+            delay(index.coerceAtMost(maxStagger) * 38L)
+            progress.animateTo(1f, ExpressiveMotion.defaultSpatial())
+        }
+    }
+
+    graphicsLayer {
+        val p = progress.value
+        alpha = p.coerceIn(0f, 1f)
+        translationY = with(density) { ((1f - p) * 20.dp.toPx()) }
+        val s = 0.96f + 0.04f * p
+        scaleX = s
+        scaleY = s
+    }
 }

@@ -60,6 +60,29 @@ enum class VaultSortOrder(val label: String) {
 
 enum class SensitiveField { CVV, PIN }
 
+enum class ConflictMode(val label: String) {
+    KEEP_NEWER("Keep newer"),
+    OVERWRITE("Overwrite existing"),
+}
+
+enum class ExportFormat(val label: String, val extension: String, val mimeType: String, val encrypted: Boolean) {
+    QYLAK_ENCRYPTED("Encrypted backup (.qylak.json)", "qylak.json", "application/json", true),
+    BITWARDEN_JSON("Bitwarden JSON", "bitwarden.json", "application/json", false),
+    CHROME_LOGIN_CSV("Chrome / Edge / Brave CSV", "logins.csv", "text/csv", false),
+}
+
+data class MergePreview(
+    val fileName: String,
+    val formatLabel: String,
+    val sourceEncrypted: Boolean,
+    val incomingItems: List<VaultItem>,
+    val addCount: Int,
+    val updateCount: Int,
+    val olderConflictCount: Int,
+    val skippedCount: Int,
+    val assignedIdCount: Int,
+)
+
 /**
  * Non-secret UI & lockout preferences stored separately from the encrypted envelope.
  */
@@ -72,6 +95,7 @@ data class AppPrefs(
     val clipboardTimeoutSec: Int = 45,
     val autoLock: AutoLockOption = AutoLockOption.MIN_1,
     val sortOrder: VaultSortOrder = VaultSortOrder.FAVORITES_FIRST,
+    val lastBackupEpochMs: Long = 0L,
     val vaultLockout: LockoutState = LockoutState(),
     val stepUpLockout: LockoutState = LockoutState(),
 )
@@ -101,6 +125,8 @@ data class VaultItem(
     val url: String = "",
     val username: String = "",
     val password: String = "",
+    val totpSecret: String = "",
+    val passwordHistory: List<String> = emptyList(),
     // PIN
     val label: String = "",
     val pinApp: String = "",
