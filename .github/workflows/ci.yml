@@ -43,3 +43,25 @@ jobs:
         run: ./gradlew :core:crypto:test :core:storage:test --no-daemon --console=plain
       - name: Compile Android core modules
         run: ./gradlew :core:crypto-android:assembleDebug :core:design:assembleDebug --no-daemon --console=plain
+
+  qylak-verify:
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.qylak == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Qylak unit tests
+        run: ./gradlew :apps:qylak:testDebugUnitTest --no-daemon --console=plain
+      - name: Build Qylak release APK
+        run: ./gradlew :apps:qylak:assembleRelease --no-daemon --console=plain
+      - name: Verify zero network permissions
+        run: |
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)
+          PERMS=$("$AAPT2" dump permissions apps/qylak/build/outputs/apk/release/qylak-release.apk)
+          echo "$PERMS"
+          ! echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"

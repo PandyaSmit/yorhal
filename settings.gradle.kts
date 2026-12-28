@@ -26,6 +26,7 @@ dependencyResolutionManagement {
 rootProject.name = "yorhal"
 
 include(
+    ":apps:qylak",
     ":core:crypto",
     ":core:crypto-android",
     ":core:storage",
