@@ -9,18 +9,28 @@ import android.net.wifi.WifiManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.pandyasmit.yorhal.siqor.data.HotspotManager
+import io.github.pandyasmit.yorhal.siqor.data.NetToolsClient
 import io.github.pandyasmit.yorhal.siqor.data.SiqorRepository
 import io.github.pandyasmit.yorhal.siqor.data.WifiScannerMonitor
 import io.github.pandyasmit.yorhal.siqor.domain.ChannelAnalyzer
+import io.github.pandyasmit.yorhal.siqor.domain.NetDiagnostics
 import io.github.pandyasmit.yorhal.siqor.domain.SecurityAndHealth
 import io.github.pandyasmit.yorhal.siqor.model.Band
 import io.github.pandyasmit.yorhal.siqor.model.ChannelOverlapStats
 import io.github.pandyasmit.yorhal.siqor.model.ConnectedLink
+import io.github.pandyasmit.yorhal.siqor.model.DnsQueryResult
+import io.github.pandyasmit.yorhal.siqor.model.DnsRecordType
 import io.github.pandyasmit.yorhal.siqor.model.HealthReport
 import io.github.pandyasmit.yorhal.siqor.model.HotspotClient
+import io.github.pandyasmit.yorhal.siqor.model.HotspotRateSample
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSession
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSnapshot
+import io.github.pandyasmit.yorhal.siqor.model.LanHost
 import io.github.pandyasmit.yorhal.siqor.model.LocalOnlyHotspotState
+import io.github.pandyasmit.yorhal.siqor.model.NetTool
+import io.github.pandyasmit.yorhal.siqor.model.PingSample
+import io.github.pandyasmit.yorhal.siqor.model.PingStats
+import io.github.pandyasmit.yorhal.siqor.model.PortResult
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
 import io.github.pandyasmit.yorhal.siqor.model.ScanFilter
 import io.github.pandyasmit.yorhal.siqor.model.ScanThrottleState
@@ -28,9 +38,12 @@ import io.github.pandyasmit.yorhal.siqor.model.SecurityFinding
 import io.github.pandyasmit.yorhal.siqor.model.SecurityType
 import io.github.pandyasmit.yorhal.siqor.model.SiqorPrefs
 import io.github.pandyasmit.yorhal.siqor.model.SiqorTab
+import io.github.pandyasmit.yorhal.siqor.model.SpeedTestResult
 import io.github.pandyasmit.yorhal.siqor.model.WifiNetwork
+import io.github.pandyasmit.yorhal.siqor.model.WolDevice
 import io.github.pandyasmit.yorhal.siqor.service.HotspotWatchdogService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,9 +51,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class SiqorUiState(
     val selectedTab: SiqorTab = SiqorTab.HOME,
+    val selectedNetTool: NetTool = NetTool.LAN,
     val prefs: SiqorPrefs = SiqorPrefs(),
     val hasLocationPermission: Boolean = false,
     val isLocationEnabled: Boolean = false,
@@ -56,7 +71,9 @@ data class SiqorUiState(
     val health: HealthReport = HealthReport(0, "OFFLINE", "Waiting for link...", emptyList()),
     val findings: List<SecurityFinding> = emptyList(),
     val selectedNetwork: WifiNetwork? = null,
+    // Hotspot
     val hotspot: HotspotSnapshot = HotspotSnapshot(),
+    val hotspotRateHistory: List<HotspotRateSample> = emptyList(),
     val watchdogRunning: Boolean = false,
     val localHotspot: LocalOnlyHotspotState = LocalOnlyHotspotState(),
     val clients: List<HotspotClient> = emptyList(),
@@ -64,6 +81,26 @@ data class SiqorUiState(
     val sessions: List<HotspotSession> = emptyList(),
     val savedProfile: SavedHotspotProfile = SavedHotspotProfile(),
     val revealedHotspotPassword: String = "",
+    // NET tools (Phase 2)
+    val lanHosts: List<LanHost> = emptyList(),
+    val isScanningLan: Boolean = false,
+    val lanScanProgress: Float = 0f,
+    val selectedLanHost: LanHost? = null,
+    val portProbeResults: List<PortResult> = emptyList(),
+    val isProbingPorts: Boolean = false,
+    val pingTarget: String = "1.1.1.1",
+    val isPinging: Boolean = false,
+    val pingSamples: List<PingSample> = emptyList(),
+    val pingStats: PingStats = PingStats(),
+    val isRunningSpeedTest: Boolean = false,
+    val speedStage: String = "",
+    val speedProgress: Float = 0f,
+    val speedLiveMbps: Double = 0.0,
+    val speedHistory: List<SpeedTestResult> = emptyList(),
+    val dnsQueryResult: DnsQueryResult? = null,
+    val isQueryingDns: Boolean = false,
+    val wolDevices: List<WolDevice> = emptyList(),
+    // Toast
     val toast: String? = null,
 )
 
@@ -72,17 +109,22 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = SiqorRepository(application)
     private val scanner = WifiScannerMonitor(application)
     private val hotspotManager = HotspotManager(application)
+    private val netClient = NetToolsClient(application)
 
     private val _state = MutableStateFlow(
         SiqorUiState(
             prefs = repo.loadPrefs(),
             sessions = repo.loadSessions(),
             savedProfile = repo.loadHotspotProfile(),
+            speedHistory = repo.loadSpeedHistory(),
+            wolDevices = repo.loadWolDevices(),
         ),
     )
     val state: StateFlow<SiqorUiState> = _state.asStateFlow()
 
     private var userPickedGraphBand = false
+    private var pingJob: Job? = null
+    private var speedJob: Job? = null
 
     private val scanReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -116,6 +158,11 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            HotspotWatchdogService.rateHistory.collect { hist ->
+                _state.update { it.copy(hotspotRateHistory = hist) }
+            }
+        }
+        viewModelScope.launch {
             while (isActive) {
                 refreshLiveTelemetry()
                 val sec = _state.value.prefs.autoPollSeconds.coerceIn(2, 30)
@@ -140,6 +187,22 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTabByName(name: String?) {
         val target = SiqorTab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return
         selectTab(target)
+    }
+
+    fun selectNetTool(tool: NetTool) {
+        _state.update { it.copy(selectedNetTool = tool) }
+    }
+
+    fun openPingForHost(host: String) {
+        _state.update {
+            it.copy(
+                selectedTab = SiqorTab.NET,
+                selectedNetTool = NetTool.PING,
+                pingTarget = host,
+                selectedLanHost = null,
+            )
+        }
+        startPing(host)
     }
 
     fun setScanFilter(filter: ScanFilter) {
@@ -323,6 +386,196 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- NET Tools (Phase 2) ----
+
+    fun scanLanSubnet() {
+        val st = _state.value
+        val localIp = when {
+            st.connected.isConnected && st.connected.ipv4 != "—" -> st.connected.ipv4
+            st.hotspot.isActive && st.hotspot.localIp.isNotBlank() -> st.hotspot.localIp
+            else -> {
+                showToast("Connect to Wi-Fi or start hotspot to scan your subnet.")
+                return
+            }
+        }
+        val gw = if (st.connected.isConnected && st.connected.gateway != "—") st.connected.gateway else ""
+        _state.update { it.copy(isScanningLan = true, lanScanProgress = 0f, lanHosts = emptyList()) }
+        viewModelScope.launch {
+            val found = netClient.scanSubnet(localIp, gw) { progress ->
+                _state.update { it.copy(lanScanProgress = progress) }
+            }
+            _state.update { it.copy(lanHosts = found, isScanningLan = false, lanScanProgress = 1f) }
+            showToast("Subnet scan complete: ${found.size} host(s).")
+        }
+    }
+
+    fun selectLanHost(host: LanHost?) {
+        _state.update { it.copy(selectedLanHost = host, portProbeResults = emptyList(), isProbingPorts = false) }
+        if (host != null && !host.isSelf) {
+            _state.update { it.copy(isProbingPorts = true) }
+            viewModelScope.launch {
+                val res = netClient.probePorts(host.ip)
+                if (_state.value.selectedLanHost?.ip == host.ip) {
+                    _state.update { it.copy(portProbeResults = res, isProbingPorts = false) }
+                }
+            }
+        }
+    }
+
+    fun setPingTarget(target: String) {
+        _state.update { it.copy(pingTarget = target) }
+    }
+
+    fun startPing(target: String = _state.value.pingTarget) {
+        val clean = target.trim()
+        if (clean.isBlank()) {
+            showToast("Enter a host or IP to ping.")
+            return
+        }
+        pingJob?.cancel()
+        _state.update {
+            it.copy(
+                pingTarget = clean,
+                isPinging = true,
+                pingSamples = emptyList(),
+                pingStats = PingStats(),
+            )
+        }
+        pingJob = viewModelScope.launch {
+            var seq = 1
+            while (isActive && seq <= 60) {
+                val sample = netClient.pingOnce(clean, seq)
+                _state.update { st ->
+                    val updated = (st.pingSamples + sample).takeLast(60)
+                    st.copy(
+                        pingSamples = updated,
+                        pingStats = NetDiagnostics.computePingStats(updated),
+                    )
+                }
+                seq++
+                delay(1000L)
+            }
+            _state.update { it.copy(isPinging = false) }
+        }
+    }
+
+    fun stopPing() {
+        pingJob?.cancel()
+        pingJob = null
+        _state.update { it.copy(isPinging = false) }
+    }
+
+    fun runSpeedTest() {
+        if (_state.value.isRunningSpeedTest) return
+        val label = if (_state.value.connected.isConnected) _state.value.connected.ssid else "Active Connection"
+        speedJob?.cancel()
+        _state.update {
+            it.copy(
+                isRunningSpeedTest = true,
+                speedStage = "LATENCY",
+                speedProgress = 0.05f,
+                speedLiveMbps = 0.0,
+            )
+        }
+        speedJob = viewModelScope.launch {
+            val res = netClient.runSpeedTest(label) { stage, progress, liveMbps ->
+                _state.update {
+                    it.copy(
+                        speedStage = stage,
+                        speedProgress = progress,
+                        speedLiveMbps = liveMbps,
+                    )
+                }
+            }
+            res.onSuccess { result ->
+                val updated = repo.appendSpeedResult(result)
+                _state.update {
+                    it.copy(
+                        isRunningSpeedTest = false,
+                        speedStage = "DONE",
+                        speedProgress = 1f,
+                        speedHistory = updated,
+                    )
+                }
+                showToast("Speed test complete: ${"%.1f".format(result.downloadMbps)} ↓ / ${"%.1f".format(result.uploadMbps)} ↑ Mbps")
+            }.onFailure { err ->
+                _state.update { it.copy(isRunningSpeedTest = false, speedStage = "", speedProgress = 0f) }
+                showToast("Speed test failed: ${err.message ?: "No connection"}")
+            }
+        }
+    }
+
+    fun cancelSpeedTest() {
+        speedJob?.cancel()
+        speedJob = null
+        _state.update { it.copy(isRunningSpeedTest = false, speedStage = "", speedProgress = 0f) }
+    }
+
+    fun clearSpeedHistory() {
+        repo.clearSpeedHistory()
+        _state.update { it.copy(speedHistory = emptyList()) }
+        showToast("Speed test history cleared.")
+    }
+
+    fun queryDns(domain: String, type: DnsRecordType, serverIp: String) {
+        if (domain.isBlank()) {
+            showToast("Enter a domain name.")
+            return
+        }
+        val effectiveServer = serverIp.ifBlank {
+            _state.value.connected.dnsServers.firstOrNull() ?: "1.1.1.1"
+        }
+        _state.update { it.copy(isQueryingDns = true) }
+        viewModelScope.launch {
+            val result = netClient.queryDns(domain, type, effectiveServer)
+            _state.update { it.copy(dnsQueryResult = result, isQueryingDns = false) }
+            if (result.error.isNotBlank()) showToast(result.error)
+        }
+    }
+
+    fun addWolDevice(name: String, mac: String, broadcastIp: String, port: Int) {
+        val norm = NetDiagnostics.normalizeMac(mac)
+        if (name.isBlank() || norm == null) {
+            showToast("Enter a device name and valid MAC (AA:BB:CC:DD:EE:FF).")
+            return
+        }
+        val bcast = broadcastIp.ifBlank {
+            val link = _state.value.connected
+            if (link.isConnected && link.ipv4 != "—") {
+                NetDiagnostics.computeBroadcastIpv4(link.ipv4, link.subnetPrefix.takeIf { it > 0 } ?: 24)
+            } else {
+                "255.255.255.255"
+            }
+        }
+        val dev = WolDevice(
+            id = UUID.randomUUID().toString().take(8),
+            name = name.trim(),
+            mac = norm,
+            broadcastIp = bcast.trim(),
+            port = port.coerceIn(1, 65535),
+        )
+        val updated = listOf(dev) + _state.value.wolDevices
+        repo.saveWolDevices(updated)
+        _state.update { it.copy(wolDevices = updated) }
+        showToast("Saved ${dev.name}.")
+    }
+
+    fun deleteWolDevice(id: String) {
+        val updated = _state.value.wolDevices.filterNot { it.id == id }
+        repo.saveWolDevices(updated)
+        _state.update { it.copy(wolDevices = updated) }
+    }
+
+    fun sendWolPacket(device: WolDevice) {
+        viewModelScope.launch {
+            netClient.sendWol(device)
+                .onSuccess { showToast("Wake-on-LAN packet sent to ${device.name}.") }
+                .onFailure { showToast("WoL failed: ${it.message ?: "error"}") }
+        }
+    }
+
+    // ---- Hotspot ----
+
     fun startWatchdog() {
         HotspotWatchdogService.start(getApplication())
         showToast("Hotspot watchdog started.")
@@ -424,6 +677,8 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        pingJob?.cancel()
+        speedJob?.cancel()
         hotspotManager.stopLocalOnlyHotspot()
         runCatching { getApplication<Application>().unregisterReceiver(scanReceiver) }
         super.onCleared()

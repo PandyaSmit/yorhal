@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Tune
@@ -125,6 +126,7 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                             text = when (state.selectedTab) {
                                 SiqorTab.HOME -> "WI-FI HEALTH & LINK"
                                 SiqorTab.SCAN -> "CHANNEL SPECTRUM & AUDIT"
+                                SiqorTab.NET -> "LAN, PING, SPEED, DNS & WOL"
                                 SiqorTab.HOTSPOT -> "HOTSPOT WORKBENCH"
                                 SiqorTab.SETTINGS -> "THEME & THRESHOLDS"
                             },
@@ -158,6 +160,7 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onRequestPermissions = requestPerms,
                                 onScanNow = viewModel::triggerScan,
                                 onOpenTab = viewModel::selectTab,
+                                onPingGateway = viewModel::openPingForHost,
                                 onToggleTechDetails = { v -> viewModel.updatePrefs { it.copy(showTechnicalDetails = v) } },
                                 onToast = viewModel::showToast,
                             )
@@ -169,6 +172,24 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onScanNow = viewModel::triggerScan,
                                 onRequestPermissions = requestPerms,
                                 onSelectNetwork = viewModel::selectNetwork,
+                                onToast = viewModel::showToast,
+                            )
+                            SiqorTab.NET -> NetScreen(
+                                state = state,
+                                onSelectTool = viewModel::selectNetTool,
+                                onScanLan = viewModel::scanLanSubnet,
+                                onSelectHost = viewModel::selectLanHost,
+                                onPingHost = viewModel::openPingForHost,
+                                onSetPingTarget = viewModel::setPingTarget,
+                                onStartPing = { viewModel.startPing() },
+                                onStopPing = viewModel::stopPing,
+                                onRunSpeedTest = viewModel::runSpeedTest,
+                                onCancelSpeedTest = viewModel::cancelSpeedTest,
+                                onClearSpeedHistory = viewModel::clearSpeedHistory,
+                                onQueryDns = viewModel::queryDns,
+                                onAddWol = viewModel::addWolDevice,
+                                onDeleteWol = viewModel::deleteWolDevice,
+                                onSendWol = viewModel::sendWolPacket,
                                 onToast = viewModel::showToast,
                             )
                             SiqorTab.HOTSPOT -> HotspotScreen(
@@ -209,6 +230,7 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                     items = listOf(
                         TacticalNavItem(SiqorTab.HOME, SiqorTab.HOME.label, Icons.Outlined.Home),
                         TacticalNavItem(SiqorTab.SCAN, SiqorTab.SCAN.label, Icons.Outlined.Radar),
+                        TacticalNavItem(SiqorTab.NET, SiqorTab.NET.label, Icons.Outlined.Lan),
                         TacticalNavItem(
                             SiqorTab.HOTSPOT,
                             SiqorTab.HOTSPOT.label,

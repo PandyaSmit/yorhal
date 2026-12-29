@@ -6,6 +6,7 @@ import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 enum class SiqorTab(val label: String) {
     HOME("HOME"),
     SCAN("SCAN"),
+    NET("NET"),
     HOTSPOT("HOTSPOT"),
     SETTINGS("SET"),
 }

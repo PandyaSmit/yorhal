@@ -55,6 +55,7 @@ fun HomeScreen(
     onRequestPermissions: () -> Unit,
     onScanNow: () -> Unit,
     onOpenTab: (SiqorTab) -> Unit,
+    onPingGateway: (String) -> Unit,
     onToggleTechDetails: (Boolean) -> Unit,
     onToast: (String) -> Unit,
 ) {
@@ -306,6 +307,14 @@ fun HomeScreen(
                         KeyValueRow("Gateway", link.gateway)
                         KeyValueRow("DNS", link.dnsServers.joinToString(", ").ifBlank { "—" })
                         KeyValueRow("Interface", link.interfaceName.ifBlank { "—" })
+                        if (link.gateway != "—") {
+                            Spacer(Modifier.height(6.dp))
+                            TacticalButton(
+                                text = "Ping Gateway (${link.gateway})",
+                                onClick = { onPingGateway(link.gateway) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

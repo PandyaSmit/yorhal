@@ -2,6 +2,8 @@ package io.github.pandyasmit.yorhal.siqor.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -181,6 +183,10 @@ fun HotspotScreen(
                 KeyValueRow("Session Cap", "${formatBytes(totalSessionBytes)} / ${state.prefs.dataCapMb} MB")
                 Spacer(Modifier.height(4.dp))
                 TacticalSegmentBar(activeCount = capProgress, tone = capTone)
+                if (state.hotspotRateHistory.size >= 2) {
+                    Spacer(Modifier.height(8.dp))
+                    HotspotThroughputSparkline(state.hotspotRateHistory)
+                }
             }
             Spacer(Modifier.height(6.dp))
             Text(
@@ -509,5 +515,39 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
             color = t.text,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun HotspotThroughputSparkline(samples: List<io.github.pandyasmit.yorhal.siqor.model.HotspotRateSample>) {
+    val t = LocalYorhalTactical.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .background(t.bgInset, t.chipShape)
+            .border(1.dp, t.border, t.chipShape)
+            .padding(4.dp),
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val peak = samples.maxOf { maxOf(it.txBps, it.rxBps) }.coerceAtLeast(10_240L).toFloat()
+            val step = size.width / (samples.size - 1).coerceAtLeast(1)
+            val rxPath = androidx.compose.ui.graphics.Path()
+            val txPath = androidx.compose.ui.graphics.Path()
+            samples.forEachIndexed { idx, s ->
+                val x = idx * step
+                val rxY = size.height - ((s.rxBps / peak).coerceIn(0f, 1f) * (size.height - 4.dp.toPx())) - 2.dp.toPx()
+                val txY = size.height - ((s.txBps / peak).coerceIn(0f, 1f) * (size.height - 4.dp.toPx())) - 2.dp.toPx()
+                if (idx == 0) {
+                    rxPath.moveTo(x, rxY)
+                    txPath.moveTo(x, txY)
+                } else {
+                    rxPath.lineTo(x, rxY)
+                    txPath.lineTo(x, txY)
+                }
+            }
+            drawPath(rxPath, t.info, style = androidx.compose.ui.graphics.drawscope.Stroke(1.8.dp.toPx()))
+            drawPath(txPath, t.ok, style = androidx.compose.ui.graphics.drawscope.Stroke(1.8.dp.toPx()))
+        }
     }
 }

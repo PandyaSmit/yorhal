@@ -13,6 +13,8 @@ import io.github.pandyasmit.yorhal.siqor.model.HotspotSession
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
 import io.github.pandyasmit.yorhal.siqor.model.SecurityType
 import io.github.pandyasmit.yorhal.siqor.model.SiqorPrefs
+import io.github.pandyasmit.yorhal.siqor.model.SpeedTestResult
+import io.github.pandyasmit.yorhal.siqor.model.WolDevice
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -36,11 +38,14 @@ class SiqorRepository(context: Context) {
     private val prefsStore = JsonPrefsStore(File(dir, "prefs.json"))
     private val sessionsFile = File(dir, "hotspot_sessions.json")
     private val secretFile = File(dir, "hotspot_secret.json")
+    private val wolFile = File(dir, "wol_devices.json")
+    private val speedFile = File(dir, "speed_history.json")
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "yorhal_siqor_hotspot_aes256"
         private const val MAX_SESSIONS = 100
+        private const val MAX_SPEED_RESULTS = 30
     }
 
     fun loadPrefs(): SiqorPrefs {
@@ -245,5 +250,85 @@ class SiqorRepository(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
         return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+    }
+
+    fun loadWolDevices(): List<WolDevice> {
+        if (!wolFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(AtomicFileStore.readUtf8Bounded(wolFile, 256L * 1024L))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        WolDevice(
+                            id = o.optCleanString("id"),
+                            name = o.optCleanString("name"),
+                            mac = o.optCleanString("mac"),
+                            broadcastIp = o.optString("broadcastIp", "255.255.255.255"),
+                            port = o.optInt("port", 9),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveWolDevices(list: List<WolDevice>) {
+        val arr = JSONArray()
+        for (d in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", d.id)
+                    .put("name", d.name)
+                    .put("mac", d.mac)
+                    .put("broadcastIp", d.broadcastIp)
+                    .put("port", d.port),
+            )
+        }
+        AtomicFileStore.writeUtf8(wolFile, arr.toString())
+    }
+
+    fun loadSpeedHistory(): List<SpeedTestResult> {
+        if (!speedFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(AtomicFileStore.readUtf8Bounded(speedFile, 256L * 1024L))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        SpeedTestResult(
+                            id = o.optCleanString("id"),
+                            timestampMs = o.optLong("timestampMs", 0L),
+                            downloadMbps = o.optDouble("downloadMbps", 0.0),
+                            uploadMbps = o.optDouble("uploadMbps", 0.0),
+                            latencyMs = o.optInt("latencyMs", 0),
+                            networkLabel = o.optCleanString("networkLabel"),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun appendSpeedResult(result: SpeedTestResult): List<SpeedTestResult> {
+        val updated = (listOf(result) + loadSpeedHistory()).take(MAX_SPEED_RESULTS)
+        val arr = JSONArray()
+        for (r in updated) {
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("timestampMs", r.timestampMs)
+                    .put("downloadMbps", r.downloadMbps)
+                    .put("uploadMbps", r.uploadMbps)
+                    .put("latencyMs", r.latencyMs)
+                    .put("networkLabel", r.networkLabel),
+            )
+        }
+        AtomicFileStore.writeUtf8(speedFile, arr.toString())
+        return updated
+    }
+
+    fun clearSpeedHistory() {
+        AtomicFileStore.overwriteAndDelete(speedFile)
     }
 }

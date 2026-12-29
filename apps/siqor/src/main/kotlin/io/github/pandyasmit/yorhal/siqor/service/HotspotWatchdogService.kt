@@ -16,6 +16,7 @@ import io.github.pandyasmit.yorhal.siqor.MainActivity
 import io.github.pandyasmit.yorhal.siqor.R
 import io.github.pandyasmit.yorhal.siqor.data.HotspotManager
 import io.github.pandyasmit.yorhal.siqor.data.SiqorRepository
+import io.github.pandyasmit.yorhal.siqor.model.HotspotRateSample
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSession
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSnapshot
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +76,9 @@ class HotspotWatchdogService : Service() {
         private val _snapshot = MutableStateFlow(HotspotSnapshot())
         val snapshot: StateFlow<HotspotSnapshot> = _snapshot.asStateFlow()
 
+        private val _rateHistory = MutableStateFlow<List<HotspotRateSample>>(emptyList())
+        val rateHistory: StateFlow<List<HotspotRateSample>> = _rateHistory.asStateFlow()
+
         fun start(context: Context) {
             val intent = Intent(context, HotspotWatchdogService::class.java).setAction(ACTION_START)
             ContextCompat.startForegroundService(context, intent)
@@ -129,6 +133,7 @@ class HotspotWatchdogService : Service() {
 
         val detected = hotspotManager.detectHotspotInterface()
         activeInterface = detected.interfaceName.ifBlank { "System" }
+        _rateHistory.value = emptyList()
         _isRunning.value = true
 
         val initial = buildNotification("Watchdog active · waiting for throughput...")
