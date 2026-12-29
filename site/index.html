@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yorhal — Private, Offline Android Utilities</title>
-  <meta name="description" content="Yorhal is a collection of fast, private, offline-first Android apps built for everyday control. Featuring Qylak, an encrypted vault for cards, logins, PINs, keys, and notes.">
+  <title>Yorhal — Private, Offline-First Android Utilities</title>
+  <meta name="description" content="Yorhal is a collection of fast, private Android apps built for everyday control. Featuring Qylak, an offline encrypted vault, and Siqor, a Wi-Fi analyzer and hotspot workbench.">
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -23,12 +23,13 @@
       <nav class="nav" aria-label="Primary navigation">
         <a href="#apps">Apps</a>
         <a href="#qylak">Qylak</a>
+        <a href="#siqor">Siqor</a>
         <a href="#themes">Themes</a>
         <a href="#verify">Verify</a>
       </nav>
 
-      <a class="btn btn-primary btn-sm" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3" target="_blank" rel="noopener noreferrer">
-        Download v1.1.3
+      <a class="btn btn-primary btn-sm" href="#apps">
+        Downloads
       </a>
     </div>
   </header>
@@ -41,15 +42,17 @@
           <p class="eyebrow">ANDROID UTILITY SUITE</p>
           <h1>Private tools that stay on your phone.</h1>
           <p class="lead">
-            Yorhal is a growing set of focused, offline-first Android apps. No accounts, no cloud lock-in, no trackers — just clean utilities that respect your device and share one cohesive design system.
+            Yorhal is a growing set of focused, local-first Android apps. No accounts, no cloud lock-in, no trackers — just clean utilities that respect your device and share one cohesive design system.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3" target="_blank" rel="noopener noreferrer">
-              Get Qylak v1.1.3
+            <a class="btn btn-primary" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.4" target="_blank" rel="noopener noreferrer">
+              Get Qylak v1.1.4
             </a>
-            <a class="btn btn-secondary" href="#apps">Explore apps</a>
+            <a class="btn btn-secondary" href="https://github.com/PandyaSmit/yorhal/releases/tag/siqor-v0.3.3" target="_blank" rel="noopener noreferrer">
+              Get Siqor v0.3.3
+            </a>
           </div>
-          <p class="hero-meta">Android 8.0+ (API 26) &middot; 1.7 MB APK &middot; MIT License</p>
+          <p class="hero-meta">Android 8.0+ (API 26) &middot; Qylak 1.7 MB &middot; Siqor 1.2 MB &middot; MIT License</p>
         </div>
 
         <div class="hero-preview" aria-label="Interactive Qylak preview card">
@@ -122,19 +125,47 @@
                   <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
                 </svg>
               </div>
-              <span class="badge badge-ok">LIVE &middot; v1.1.3</span>
+              <span class="badge badge-ok">LIVE &middot; v1.1.4</span>
             </div>
             <h3>Qylak</h3>
             <p>Offline vault for payment cards, logins with live 2FA codes, PINs, keys, and private notes — locked on your device with biometric support.</p>
             <ul class="clean-list">
-              <li>Card previews with quick reveal &amp; copy</li>
+              <li>Card previews with tap-to-copy + reveal CVV &amp; PIN</li>
               <li>Built-in password generator &amp; live 2FA codes</li>
               <li>Encrypted <code>.qylak.json</code> backups, Bitwarden &amp; CSV import</li>
-              <li>8 themes, corner styles, and Compact or Grid home layout</li>
+              <li>In-app release notes &amp; all 8 Yorhal themes</li>
             </ul>
             <div class="app-card-actions">
-              <a class="btn btn-primary btn-sm" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3" target="_blank" rel="noopener noreferrer">Release APK</a>
-              <a class="btn btn-secondary btn-sm" href="https://github.com/PandyaSmit/yorhal/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+              <a class="btn btn-primary btn-sm" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.4" target="_blank" rel="noopener noreferrer">Release APK</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/PandyaSmit/yorhal/blob/main/CHANGELOG.md#qylak" target="_blank" rel="noopener noreferrer">Changelog</a>
+            </div>
+          </article>
+
+          <article class="surface shape-card app-card app-card-featured">
+            <div class="app-card-top">
+              <div class="app-icon" aria-hidden="true">
+                <svg viewBox="0 0 108 108" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="square">
+                  <circle cx="54" cy="54" r="26" stroke-width="5.5"/>
+                  <circle cx="54" cy="54" r="16.5" stroke-width="4.5" stroke-opacity="0.8"/>
+                  <line x1="54" y1="54" x2="72.4" y2="35.6" stroke-width="5.5"/>
+                  <path d="M54 20v8M54 80v8M20 54h8M80 54h8" stroke-width="4.5"/>
+                  <circle cx="54" cy="54" r="5.5" fill="currentColor" stroke="none"/>
+                  <circle cx="65.6" cy="42.4" r="3.4" fill="currentColor" stroke="none"/>
+                </svg>
+              </div>
+              <span class="badge badge-ok">LIVE &middot; v0.3.3</span>
+            </div>
+            <h3>Siqor</h3>
+            <p>Local-first Wi-Fi analyzer, network diagnostics kit, and dependable hotspot workbench — no analytics, no cloud sync, no ads.</p>
+            <ul class="clean-list">
+              <li>2.4 / 5 / 6 GHz scan, channel overlap, IE decoder &amp; OUI lookup</li>
+              <li>Hotspot watchdog, Quick Settings tile, QR &amp; saved passwords</li>
+              <li>LAN device manager, ping/traceroute, DNS, WOL &amp; speed test</li>
+              <li>4&times;1 home-screen widget, roaming log &amp; diagnostics export</li>
+            </ul>
+            <div class="app-card-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/PandyaSmit/yorhal/releases/tag/siqor-v0.3.3" target="_blank" rel="noopener noreferrer">Release APK</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/PandyaSmit/yorhal/blob/main/CHANGELOG.md#siqor" target="_blank" rel="noopener noreferrer">Changelog</a>
             </div>
           </article>
         </div>
@@ -166,15 +197,47 @@
             <p>Swipe-down guard protects unsaved edits, clipboard auto-clears on a timer, and screenshots stay blocked by default.</p>
           </div>
           <div class="surface shape-card feature-card">
-            <h3>Easy migrations</h3>
-            <p>Move in or out cleanly with encrypted <code>.qylak.json</code> backups, Bitwarden JSON, and Chrome/Edge/Brave password CSV.</p>
+            <h3>Easy migrations &amp; release notes</h3>
+            <p>Move cleanly with encrypted <code>.qylak.json</code> backups, Bitwarden JSON, or browser CSV, and read what changed right inside the app.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Siqor Highlights -->
+    <section class="section" id="siqor">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">FEATURED &middot; SIQOR</p>
+            <h2>Clear Wi-Fi &amp; hotspot control</h2>
+          </div>
+          <p class="section-note">Real signals, honest Android limits, and practical daily diagnostics.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="surface shape-card feature-card">
+            <h3>Deep Wi-Fi insight</h3>
+            <p>Inspect 2.4, 5, and 6 GHz channels, DFS/PSC status, BSS load, PMF, roaming extensions, OUI vendors, and Link Health breakdowns.</p>
+          </div>
+          <div class="surface shape-card feature-card">
+            <h3>Dependable hotspot workbench</h3>
+            <p>Monitor live Tx/Rx sparklines, thermal and battery peaks, session history with tags, Quick Settings tile, watchdog alerts, and local-only hotspot mode.</p>
+          </div>
+          <div class="surface shape-card feature-card">
+            <h3>Saved passwords &amp; QR sharing</h3>
+            <p>Store Wi-Fi and hotspot credentials encrypted on device with Android Keystore so your saved password is always handy with built-in QR sharing.</p>
+          </div>
+          <div class="surface shape-card feature-card">
+            <h3>Handy diagnostics &amp; device manager</h3>
+            <p>Scan devices with nicknames and trust flags, run ping/jitter, traceroute, raw DNS, Wake-on-LAN, and a user-initiated Cloudflare speed test.</p>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Theme Playground -->
-    <section class="section" id="themes">
+    <section class="section section-alt" id="themes">
       <div class="container">
         <div class="section-head">
           <div>
@@ -239,31 +302,47 @@
     </section>
 
     <!-- Verify & Security Details -->
-    <section class="section section-alt" id="verify">
+    <section class="section" id="verify">
       <div class="container">
         <div class="section-head">
           <div>
             <p class="eyebrow">TRUST &amp; VERIFICATION</p>
             <h2>Verify every download</h2>
           </div>
-          <p class="section-note">Release builds are signed in CI with a dedicated release key and published with SHA-256 checksums.</p>
+          <p class="section-note">Each app is signed in CI with its own release key alias and published with SHA-256 checksums.</p>
         </div>
 
         <div class="verify-grid">
           <div class="surface shape-card verify-card">
             <div class="verify-row-head">
-              <span class="control-label">QYLAK v1.1.3 APK SHA-256</span>
-              <button class="copy-mini" type="button" data-copy="b2dc5e186e8d558e69f2315fbfb52343ea7c6ea2392c780bccd80327ba0b879a">COPY</button>
+              <span class="control-label">QYLAK v1.1.4 APK SHA-256</span>
+              <button class="copy-mini" type="button" data-copy="18dee1fb1e6b275f52d3084131ea33442cb4070f00ccd31db04caf584095f6e2">COPY</button>
             </div>
-            <code class="hash-box mono">b2dc5e186e8d558e69f2315fbfb52343ea7c6ea2392c780bccd80327ba0b879a</code>
+            <code class="hash-box mono">18dee1fb1e6b275f52d3084131ea33442cb4070f00ccd31db04caf584095f6e2</code>
           </div>
 
           <div class="surface shape-card verify-card">
             <div class="verify-row-head">
-              <span class="control-label">SIGNING CERTIFICATE SHA-256</span>
+              <span class="control-label">QYLAK SIGNING CERT SHA-256</span>
               <button class="copy-mini" type="button" data-copy="8b89c3aa2c0aa34c048beaf23f156526ca3f9893ccf8e4821a15289b180236fa">COPY</button>
             </div>
             <code class="hash-box mono">8b89c3aa2c0aa34c048beaf23f156526ca3f9893ccf8e4821a15289b180236fa</code>
+          </div>
+
+          <div class="surface shape-card verify-card">
+            <div class="verify-row-head">
+              <span class="control-label">SIQOR v0.3.3 APK SHA-256</span>
+              <button class="copy-mini" type="button" data-copy="498d5ddf33b3b1662983392c1527d2adc603058048bcb0ac3a63e29425d720e3">COPY</button>
+            </div>
+            <code class="hash-box mono">498d5ddf33b3b1662983392c1527d2adc603058048bcb0ac3a63e29425d720e3</code>
+          </div>
+
+          <div class="surface shape-card verify-card">
+            <div class="verify-row-head">
+              <span class="control-label">SIQOR SIGNING CERT SHA-256</span>
+              <button class="copy-mini" type="button" data-copy="4997331f614a7ed2bd202f063cf8a61efbc2395bc32ece6e3ae0103843a383a0">COPY</button>
+            </div>
+            <code class="hash-box mono">4997331f614a7ed2bd202f063cf8a61efbc2395bc32ece6e3ae0103843a383a0</code>
           </div>
         </div>
 
@@ -271,16 +350,16 @@
           <summary>Technical details &amp; permissions</summary>
           <div class="tech-body">
             <div>
-              <h4>Encryption &amp; Storage</h4>
-              <p>Argon2id key derivation paired with AES-256-GCM authenticated encryption and a random per-vault Data Encryption Key. Biometrics bind to Android Keystore (StrongBox / TEE). Atomic file writes protect against partial saves.</p>
+              <h4>Qylak Encryption &amp; Allowlist</h4>
+              <p>Argon2id + AES-256-GCM with per-vault DEK and Android Keystore biometrics. Exact CI-verified permissions (4): <code>USE_BIOMETRIC</code>, <code>USE_FINGERPRINT</code>, <code>HIDE_OVERLAY_WINDOWS</code>, and the non-exported dynamic receiver permission. Zero network permissions.</p>
             </div>
             <div>
-              <h4>Exact APK Permission Allowlist</h4>
-              <p>Checked automatically in CI on every push and release: <code>USE_BIOMETRIC</code>, <code>USE_FINGERPRINT</code>, <code>HIDE_OVERLAY_WINDOWS</code>, and AndroidX's non-exported dynamic receiver permission. <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, and <code>CAMERA</code> are excluded.</p>
+              <h4>Siqor Privacy &amp; Allowlist</h4>
+              <p>Saved Wi-Fi and hotspot passwords use Android Keystore AES-256-GCM and stay on device. The optional Speed Test only contacts <code>speed.cloudflare.com</code> over HTTPS when you tap Run. Exact CI-verified permissions (13) include <code>NEARBY_WIFI_DEVICES</code> with <code>neverForLocation</code>, Wi-Fi/multicast/location state, foreground service, notifications, vibrate, and <code>INTERNET</code> for local LAN tools and speed tests.</p>
             </div>
             <div>
               <h4>Good to know</h4>
-              <p>Qylak has not undergone a third-party security audit, and there is no cloud recovery if you lose your master passphrase and backups. Always keep an encrypted <code>.qylak.json</code> copy somewhere safe.</p>
+              <p>These apps have not undergone a third-party security audit. Qylak has no cloud recovery — keep encrypted <code>.qylak.json</code> backups somewhere safe. On unrooted stock Android, Siqor respects OS limits (no fake single-client kick buttons; router and tethering shortcuts are provided instead).</p>
             </div>
           </div>
         </details>

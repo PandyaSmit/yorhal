@@ -589,7 +589,7 @@ h4 {
 /* Apps grid */
 .apps-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
 }
 
@@ -607,7 +607,6 @@ h4 {
 }
 
 .app-card-featured {
-  grid-column: span 3;
   background: linear-gradient(160deg, var(--surface-2), var(--surface));
   border-color: var(--border-strong);
 }
@@ -653,8 +652,8 @@ h4 {
   margin: 4px 0 8px;
   padding-left: 18px;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px 24px;
+  grid-template-columns: 1fr;
+  gap: 6px;
   font-size: 14px;
   color: var(--text);
 }
