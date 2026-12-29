@@ -213,6 +213,13 @@ data class SavedHotspotProfile(
     val updatedAtMs: Long = 0L,
 )
 
+data class SavedWifiCredential(
+    val ssid: String,
+    val password: String,
+    val security: SecurityType,
+    val updatedAtMs: Long,
+)
+
 data class SiqorPrefs(
     val tacticalTheme: TacticalTheme = TacticalTheme.MONO,
     val cornerStyle: CornerStyle = CornerStyle.CHAMFER,

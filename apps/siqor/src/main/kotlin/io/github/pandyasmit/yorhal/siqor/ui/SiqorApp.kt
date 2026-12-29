@@ -172,6 +172,8 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onRunSpeedTest = { viewModel.openSpeedTest(autoStart = true) },
                                 onOpenSpeedTab = { viewModel.openSpeedTest(autoStart = false) },
                                 onPingGateway = viewModel::openPingForHost,
+                                onSaveWifiCredential = viewModel::saveWifiCredential,
+                                onDeleteWifiCredential = viewModel::deleteWifiCredential,
                                 onToggleTechDetails = { v -> viewModel.updatePrefs { it.copy(showTechnicalDetails = v) } },
                                 onToast = viewModel::showToast,
                             )

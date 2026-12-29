@@ -35,6 +35,7 @@ import io.github.pandyasmit.yorhal.siqor.model.PingStats
 import io.github.pandyasmit.yorhal.siqor.model.PortResult
 import io.github.pandyasmit.yorhal.siqor.model.RoamingEvent
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
+import io.github.pandyasmit.yorhal.siqor.model.SavedWifiCredential
 import io.github.pandyasmit.yorhal.siqor.model.ScanFilter
 import io.github.pandyasmit.yorhal.siqor.model.ScanThrottleState
 import io.github.pandyasmit.yorhal.siqor.model.SecurityFinding
@@ -91,6 +92,7 @@ data class SiqorUiState(
     val isProbingClients: Boolean = false,
     val sessions: List<HotspotSession> = emptyList(),
     val savedProfile: SavedHotspotProfile = SavedHotspotProfile(),
+    val savedWifiCredentials: List<SavedWifiCredential> = emptyList(),
     val revealedHotspotPassword: String = "",
     // NET tools (Phase 2 & 3)
     val lanHosts: List<LanHost> = emptyList(),
@@ -129,6 +131,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
             prefs = repo.loadPrefs(),
             sessions = repo.loadSessions(),
             savedProfile = repo.loadHotspotProfile(),
+            savedWifiCredentials = repo.loadSavedWifiCredentials(),
             speedHistory = repo.loadSpeedHistory(),
             wolDevices = repo.loadWolDevices(),
             roamingEvents = repo.loadRoamingLog(),
@@ -811,6 +814,22 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(toast = message) }
     }
 
+    fun saveWifiCredential(ssid: String, password: String, security: SecurityType) {
+        if (ssid.isBlank()) {
+            showToast("Enter a Wi-Fi network name (SSID).")
+            return
+        }
+        val updated = repo.saveWifiCredential(ssid, password, security)
+        _state.update { it.copy(savedWifiCredentials = updated) }
+        showToast("Saved password for \"${ssid.trim()}\" locally.")
+    }
+
+    fun deleteWifiCredential(ssid: String) {
+        val updated = repo.deleteSavedWifiCredential(ssid)
+        _state.update { it.copy(savedWifiCredentials = updated) }
+        showToast("Removed saved password for \"$ssid\".")
+    }
+
     fun clearToast() {
         _state.update { it.copy(toast = null) }
     }
@@ -820,6 +839,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         traceJob?.cancel()
         speedJob?.cancel()
         hotspotManager.stopLocalOnlyHotspot()
+        scanner.close()
         runCatching { getApplication<Application>().unregisterReceiver(scanReceiver) }
         super.onCleared()
     }

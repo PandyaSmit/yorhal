@@ -14,6 +14,7 @@ import io.github.pandyasmit.yorhal.siqor.model.ChannelSnapshot
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSession
 import io.github.pandyasmit.yorhal.siqor.model.RoamingEvent
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
+import io.github.pandyasmit.yorhal.siqor.model.SavedWifiCredential
 import io.github.pandyasmit.yorhal.siqor.model.SecurityType
 import io.github.pandyasmit.yorhal.siqor.model.SiqorPrefs
 import io.github.pandyasmit.yorhal.siqor.model.SpeedTestResult
@@ -45,6 +46,7 @@ class SiqorRepository(context: Context) {
     private val speedFile = File(dir, "speed_history.json")
     private val roamingFile = File(dir, "roaming_log.json")
     private val snapshotsFile = File(dir, "channel_snapshots.json")
+    private val wifiPasswordsFile = File(dir, "wifi_passwords.json")
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -453,5 +455,74 @@ class SiqorRepository(context: Context) {
 
     fun clearChannelSnapshots() {
         AtomicFileStore.overwriteAndDelete(snapshotsFile)
+    }
+
+    fun loadSavedWifiCredentials(): List<SavedWifiCredential> {
+        if (!wifiPasswordsFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(AtomicFileStore.readUtf8Bounded(wifiPasswordsFile, 256L * 1024L))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val ssid = o.optCleanString("ssid").trim()
+                    if (ssid.isBlank()) continue
+                    val secRaw = o.optString("security", SecurityType.WPA2.name)
+                    val sec = SecurityType.entries.firstOrNull { it.name == secRaw } ?: SecurityType.WPA2
+                    val ivB64 = o.optCleanString("iv")
+                    val ctB64 = o.optCleanString("cipher")
+                    val pass = if (ivB64.isNotBlank() && ctB64.isNotBlank()) {
+                        runCatching { decryptWithKeystore(ivB64, ctB64) }.getOrDefault("")
+                    } else {
+                        ""
+                    }
+                    add(
+                        SavedWifiCredential(
+                            ssid = ssid,
+                            password = pass,
+                            security = sec,
+                            updatedAtMs = o.optLong("updatedAtMs", 0L),
+                        ),
+                    )
+                }
+            }.sortedByDescending { it.updatedAtMs }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveWifiCredential(ssid: String, password: String, security: SecurityType): List<SavedWifiCredential> {
+        val cleanSsid = ssid.trim()
+        if (cleanSsid.isBlank()) return loadSavedWifiCredentials()
+        val now = System.currentTimeMillis()
+        val existing = loadSavedWifiCredentials().filterNot { it.ssid.equals(cleanSsid, ignoreCase = true) }
+        val entry = SavedWifiCredential(
+            ssid = cleanSsid,
+            password = if (security == SecurityType.OPEN || security == SecurityType.OWE) "" else password,
+            security = security,
+            updatedAtMs = now,
+        )
+        val updated = (listOf(entry) + existing).take(50)
+        persistWifiCredentials(updated)
+        return updated
+    }
+
+    fun deleteSavedWifiCredential(ssid: String): List<SavedWifiCredential> {
+        val updated = loadSavedWifiCredentials().filterNot { it.ssid.equals(ssid.trim(), ignoreCase = true) }
+        persistWifiCredentials(updated)
+        return updated
+    }
+
+    private fun persistWifiCredentials(list: List<SavedWifiCredential>) {
+        val arr = JSONArray()
+        for (item in list) {
+            val o = JSONObject()
+                .put("ssid", item.ssid)
+                .put("security", item.security.name)
+                .put("updatedAtMs", item.updatedAtMs)
+            if (item.password.isNotEmpty() && item.security != SecurityType.OPEN && item.security != SecurityType.OWE) {
+                val (ivB64, ctB64) = encryptWithKeystore(item.password)
+                o.put("iv", ivB64).put("cipher", ctB64)
+            }
+            arr.put(o)
+        }
+        AtomicFileStore.writeUtf8(wifiPasswordsFile, arr.toString())
     }
 }

@@ -420,17 +420,26 @@ fun QrMatrixView(
 @Composable
 fun ShareWifiQrDialog(
     initialSsid: String,
-    initialPassword: String,
     initialSecurity: SecurityType,
+    savedCredentials: List<io.github.pandyasmit.yorhal.siqor.model.SavedWifiCredential>,
+    onSave: (String, String, SecurityType) -> Unit,
+    onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
     onToast: (String) -> Unit,
 ) {
     val t = LocalYorhalTactical.current
     val context = LocalContext.current
-    var ssid by remember { mutableStateOf(initialSsid) }
-    var password by remember { mutableStateOf(initialPassword) }
-    var security by remember { mutableStateOf(initialSecurity) }
-    var showPass by remember { mutableStateOf(false) }
+    val initialMatch = remember(initialSsid, savedCredentials) {
+        savedCredentials.firstOrNull { initialSsid.isNotBlank() && it.ssid.equals(initialSsid, ignoreCase = true) }
+    }
+    var ssid by remember { mutableStateOf(initialMatch?.ssid ?: initialSsid) }
+    var password by remember { mutableStateOf(initialMatch?.password ?: "") }
+    var security by remember { mutableStateOf(initialMatch?.security ?: initialSecurity) }
+    var showPass by remember { mutableStateOf(initialMatch != null) }
+
+    val matchingSaved = savedCredentials.firstOrNull {
+        ssid.isNotBlank() && it.ssid.equals(ssid.trim(), ignoreCase = true)
+    }
 
     val payload = remember(ssid, password, security) {
         QrCodeEncoder.buildWifiPayload(ssid.ifBlank { "Wi-Fi" }, password, security)
@@ -442,86 +451,198 @@ fun ShareWifiQrDialog(
             borderColor = t.accentBorder,
             contentPadding = 16.dp,
         ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("SHARE WI-FI QR", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
+                    Icon(
+                        Icons.Outlined.Close,
+                        contentDescription = "Close",
+                        tint = t.textMuted,
+                        modifier = Modifier.size(20.dp).clickable { onDismiss() },
+                    )
+                }
+                if (savedCredentials.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        savedCredentials.take(4).forEach { saved ->
+                            val selected = ssid.equals(saved.ssid, ignoreCase = true)
+                            TacticalBadge(
+                                text = saved.ssid.take(12),
+                                tone = if (selected) TacticalTone.PRIMARY else TacticalTone.DEFAULT,
+                                modifier = Modifier.clickable {
+                                    ssid = saved.ssid
+                                    password = saved.password
+                                    security = saved.security
+                                    showPass = true
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    QrMatrixView(payload = payload, modifier = Modifier.size(188.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = ssid,
+                    onValueChange = { next ->
+                        ssid = next
+                        val hit = savedCredentials.firstOrNull { it.ssid.equals(next.trim(), ignoreCase = true) }
+                        if (hit != null && password.isEmpty()) {
+                            password = hit.password
+                            security = hit.security
+                            showPass = true
+                        }
+                    },
+                    label = { Text("Network Name (SSID)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(SecurityType.WPA2, SecurityType.WPA3, SecurityType.OPEN).forEach { sec ->
+                            val active = security == sec
+                            TacticalBadge(
+                                text = sec.label,
+                                tone = if (active) TacticalTone.PRIMARY else TacticalTone.DEFAULT,
+                                modifier = Modifier.clickable { security = sec },
+                            )
+                        }
+                    }
+                    if (matchingSaved != null) {
+                        Text(
+                            text = "REMOVE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = t.err,
+                            modifier = Modifier.clickable {
+                                onDelete(matchingSaved.ssid)
+                                password = ""
+                            },
+                        )
+                    }
+                }
+                if (security != SecurityType.OPEN) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password", fontSize = 12.sp) },
+                        singleLine = true,
+                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            Icon(
+                                if (showPass) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = "Toggle password visibility",
+                                modifier = Modifier.clickable { showPass = !showPass },
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TacticalButton(
+                        text = "Copy",
+                        leadingIcon = Icons.Outlined.ContentCopy,
+                        enabled = password.isNotBlank() && security != SecurityType.OPEN,
+                        onClick = {
+                            SystemShortcuts.copySensitive(context, "Wi-Fi Password", password)
+                            onToast("Password copied (marked sensitive).")
+                        },
+                        modifier = Modifier.weight(0.9f),
+                    )
+                    TacticalButton(
+                        text = "Save",
+                        tone = TacticalTone.PRIMARY,
+                        enabled = ssid.isNotBlank(),
+                        onClick = {
+                            onSave(ssid, password, security)
+                            showPass = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (matchingSaved != null) {
+                        "Saved locally (encrypted on device). Password stays visible here and in Connection Details."
+                    } else {
+                        "Android does not share saved Wi-Fi passwords with apps. Tap Save once to keep it encrypted on your phone."
+                    },
+                    fontSize = 10.5.sp,
+                    color = t.textDim,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LinkHealthBreakdownDialog(
+    link: io.github.pandyasmit.yorhal.siqor.model.ConnectedLink,
+    health: io.github.pandyasmit.yorhal.siqor.model.HealthReport,
+    onDismiss: () -> Unit,
+) {
+    val t = LocalYorhalTactical.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        TacticalCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            borderColor = t.accentBorder,
+            contentPadding = 16.dp,
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("SHARE WI-FI QR", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
-                Icon(
-                    Icons.Outlined.Close,
-                    contentDescription = "Close",
-                    tint = t.textMuted,
-                    modifier = Modifier.size(20.dp).clickable { onDismiss() },
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                QrMatrixView(payload = payload, modifier = Modifier.size(196.dp))
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = ssid,
-                onValueChange = { ssid = it },
-                label = { Text("Network Name (SSID)", fontSize = 12.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(SecurityType.WPA2, SecurityType.WPA3, SecurityType.OPEN).forEach { sec ->
-                    val active = security == sec
-                    TacticalBadge(
-                        text = sec.label,
-                        tone = if (active) TacticalTone.PRIMARY else TacticalTone.DEFAULT,
-                        modifier = Modifier.clickable { security = sec },
-                    )
-                }
-            }
-            if (security != SecurityType.OPEN) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password", fontSize = 12.sp) },
-                    singleLine = true,
-                    visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        Icon(
-                            if (showPass) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = "Toggle password visibility",
-                            modifier = Modifier.clickable { showPass = !showPass },
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TacticalButton(
-                    text = "Copy Password",
-                    leadingIcon = Icons.Outlined.ContentCopy,
-                    enabled = password.isNotBlank() && security != SecurityType.OPEN,
-                    onClick = {
-                        SystemShortcuts.copySensitive(context, "Wi-Fi Password", password)
-                        onToast("Password copied (marked sensitive).")
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TacticalButton(
-                    text = "Done",
-                    tone = TacticalTone.PRIMARY,
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(0.7f),
-                )
+                Text("LINK HEALTH SCORE", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
+                Icon(Icons.Outlined.Close, "Close", tint = t.textMuted, modifier = Modifier.size(20.dp).clickable { onDismiss() })
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Android does not expose your current Wi-Fi password to apps. Enter it once to generate a scannable QR code.",
-                fontSize = 10.5.sp,
-                color = t.textDim,
-                lineHeight = 14.sp,
+                text = if (link.isConnected) "${health.score}/100 · ${health.grade}" else "Offline — no Wi-Fi link",
+                style = MaterialTheme.typography.titleLarge.tabularMono(),
+                color = t.text,
             )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Starts at 100 and subtracts points for real issues on your current connection:",
+                fontSize = 11.5.sp,
+                color = t.textMuted,
+            )
+            Spacer(Modifier.height(8.dp))
+            KeyValueRow("Signal (up to -40)", if (link.isConnected) "${link.rssiDbm} dBm" else "—")
+            KeyValueRow("Band (up to -14)", if (link.isConnected) link.band.label else "—")
+            KeyValueRow("Crowding (up to -22)", "Same / overlapping channels")
+            KeyValueRow("Security (up to -25)", if (link.isConnected) link.security.label else "—")
+            KeyValueRow("Link Speed (up to -12)", if (link.isConnected && link.linkSpeedMbps > 0) "${link.linkSpeedMbps} Mbps" else "—")
+            KeyValueRow("Internet (up to -15)", if (link.hasInternet) "OK" else "No internet")
+            Spacer(Modifier.height(10.dp))
+            if (health.tips.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    health.tips.forEach { tip ->
+                        Text("• $tip", fontSize = 11.5.sp, color = t.textMuted, lineHeight = 15.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            TacticalButton("Close", onClick = onDismiss, tone = TacticalTone.PRIMARY, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -625,7 +746,7 @@ fun AboutPermissionsDialog(onDismiss: () -> Unit) {
                     Text("ABOUT & PERMISSIONS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
                     Icon(Icons.Outlined.Close, "Close", tint = t.textMuted, modifier = Modifier.size(20.dp).clickable { onDismiss() })
                 }
-                Text("Siqor v0.3.0 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text("Siqor v0.3.1 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
                 Text(
                     "Local-first Wi-Fi analyzer, roaming & traceroute diagnostics, home-screen widget, and dependable hotspot workbench. Zero analytics, zero cloud sync, zero ads. The optional Speed Test contacts speed.cloudflare.com over HTTPS only when you tap Run.",
                     fontSize = 12.sp,

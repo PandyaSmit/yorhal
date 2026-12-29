@@ -59,6 +59,8 @@ fun HomeScreen(
     onRunSpeedTest: () -> Unit,
     onOpenSpeedTab: () -> Unit,
     onPingGateway: (String) -> Unit,
+    onSaveWifiCredential: (String, String, io.github.pandyasmit.yorhal.siqor.model.SecurityType) -> Unit,
+    onDeleteWifiCredential: (String) -> Unit,
     onToggleTechDetails: (Boolean) -> Unit,
     onToast: (String) -> Unit,
 ) {
@@ -66,6 +68,7 @@ fun HomeScreen(
     val context = LocalContext.current
     var showQr by remember { mutableStateOf(false) }
     var showFinder by remember { mutableStateOf(false) }
+    var showScoreBreakdown by remember { mutableStateOf(false) }
     val link = state.connected
     val health = state.health
     val scoreTone = when {
@@ -105,15 +108,18 @@ fun HomeScreen(
             }
         }
 
-        // Wi-Fi Health Hero Card
-        TacticalCard(borderColor = if (link.isConnected) t.accentBorder else t.border) {
+        // Wi-Fi Health Hero Card (tap for score breakdown)
+        TacticalCard(
+            borderColor = if (link.isConnected) t.accentBorder else t.border,
+            onClick = { showScoreBreakdown = true },
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                    Text("LINK HEALTH", fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.sp, color = t.textDim)
+                    Text("LINK HEALTH · TAP FOR INFO", fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, letterSpacing = 0.9.sp, color = t.textDim)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (link.isConnected) link.ssid else "No Wi-Fi Link",
@@ -325,6 +331,37 @@ fun HomeScreen(
                 KeyValueRow("Link Speed", if (link.linkSpeedMbps > 0) "${link.linkSpeedMbps} Mbps" else "—")
                 KeyValueRow("Band / Width", "${link.band.label} · ${link.channelWidthMhz} MHz")
                 KeyValueRow("Access Type", if (link.isMetered) "Metered" else "Unmetered")
+                val savedForLink = state.savedWifiCredentials.firstOrNull {
+                    it.ssid.equals(link.ssid, ignoreCase = true)
+                }
+                if (savedForLink != null && savedForLink.password.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                SystemShortcuts.copySensitive(context, "Wi-Fi Password", savedForLink.password)
+                                onToast("Password copied (marked sensitive).")
+                            }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "SAVED PASSWORD",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.6.sp,
+                            color = t.textDim,
+                        )
+                        Text(
+                            savedForLink.password,
+                            style = MaterialTheme.typography.bodyMedium.tabularMono(),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = t.accent,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier
@@ -374,10 +411,13 @@ fun HomeScreen(
     }
 
     if (showQr) {
+        val validCurrentSsid = if (link.isConnected && link.ssid != "Hidden / Unknown" && link.ssid != "Location Needed" && link.ssid != "Turn On Location") link.ssid else ""
         ShareWifiQrDialog(
-            initialSsid = if (link.isConnected) link.ssid else "",
-            initialPassword = "",
+            initialSsid = validCurrentSsid,
             initialSecurity = link.security,
+            savedCredentials = state.savedWifiCredentials,
+            onSave = onSaveWifiCredential,
+            onDelete = onDeleteWifiCredential,
             onDismiss = { showQr = false },
             onToast = onToast,
         )
@@ -388,6 +428,13 @@ fun HomeScreen(
             rssiDbm = link.rssiDbm,
             history = state.rssiHistory,
             onDismiss = { showFinder = false },
+        )
+    }
+    if (showScoreBreakdown) {
+        LinkHealthBreakdownDialog(
+            link = link,
+            health = health,
+            onDismiss = { showScoreBreakdown = false },
         )
     }
 }

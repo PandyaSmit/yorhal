@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -25,7 +27,8 @@ import java.net.Inet4Address
 
 /**
  * Android Wi-Fi scan trigger, rolling 2-minute throttle budget tracker,
- * active link snapshot reader, and ScanResult -> domain mapper.
+ * active link snapshot reader (uses FLAG_INCLUDE_LOCATION_INFO on API 31+ to avoid redacted SSIDs),
+ * and ScanResult -> domain mapper.
  */
 class WifiScannerMonitor(private val context: Context) {
 
@@ -36,6 +39,43 @@ class WifiScannerMonitor(private val context: Context) {
 
     private val scanTimestampsMs = ArrayDeque<Long>()
     private var lastScanSucceeded = true
+
+    @Volatile
+    private var callbackWifiInfo: WifiInfo? = null
+    private var locationNetworkCallback: ConnectivityManager.NetworkCallback? = null
+
+    init {
+        registerLocationWifiCallback()
+    }
+
+    private fun registerLocationWifiCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val cb = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                if (networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    (networkCapabilities.transportInfo as? WifiInfo)?.let { callbackWifiInfo = it }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                callbackWifiInfo = null
+            }
+        }
+        val req = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        runCatching {
+            connectivityManager.registerNetworkCallback(req, cb)
+            locationNetworkCallback = cb
+        }
+    }
+
+    fun close() {
+        locationNetworkCallback?.let { cb ->
+            runCatching { connectivityManager.unregisterNetworkCallback(cb) }
+        }
+        locationNetworkCallback = null
+    }
 
     companion object {
         private const val THROTTLE_WINDOW_MS = 120_000L
@@ -97,6 +137,16 @@ class WifiScannerMonitor(private val context: Context) {
             .sortedByDescending { it.rssiDbm }
     }
 
+    private fun isValidSsid(raw: String?): Boolean {
+        val s = raw?.removeSurrounding("\"") ?: return false
+        return s.isNotBlank() && !s.equals("<unknown ssid>", ignoreCase = true)
+    }
+
+    private fun isValidBssid(raw: String?): Boolean {
+        val b = raw?.uppercase() ?: return false
+        return b.isNotBlank() && b != "02:00:00:00:00:00"
+    }
+
     @SuppressLint("MissingPermission")
     fun readConnectedLink(cachedAps: List<WifiNetwork>): ConnectedLink {
         val network = connectivityManager.activeNetwork
@@ -105,32 +155,34 @@ class WifiScannerMonitor(private val context: Context) {
         if (!isWifi) return ConnectedLink(isConnected = false)
 
         val linkProps = network?.let { connectivityManager.getLinkProperties(it) }
-        val info: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            (caps?.transportInfo as? WifiInfo) ?: runCatching {
-                @Suppress("DEPRECATION")
-                wifiManager.connectionInfo
-            }.getOrNull()
-        } else {
-            @Suppress("DEPRECATION")
-            runCatching { wifiManager.connectionInfo }.getOrNull()
-        }
+        val cbInfo = callbackWifiInfo
+        val capInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            caps?.transportInfo as? WifiInfo
+        } else null
+        @Suppress("DEPRECATION")
+        val legacyInfo = runCatching { wifiManager.connectionInfo }.getOrNull()
 
-        if (info == null || info.networkId == -1 && info.rssi <= -127) {
+        val info = cbInfo ?: capInfo ?: legacyInfo
+        if (info == null || (info.networkId == -1 && info.rssi <= -127)) {
             return ConnectedLink(isConnected = false)
         }
 
-        val rawSsid = info.ssid?.removeSurrounding("\"") ?: ""
-        val ssid = if (rawSsid.isBlank() || rawSsid.equals("<unknown ssid>", ignoreCase = true)) {
-            if (hasLocationPermission()) "Hidden / Unknown" else "Location Needed"
-        } else {
-            rawSsid
+        // Prefer first unredacted SSID/BSSID across callback, transportInfo, and legacy connectionInfo
+        val candidates = listOfNotNull(cbInfo, legacyInfo, capInfo)
+        val rawSsid = candidates.mapNotNull { it.ssid }.firstOrNull { isValidSsid(it) }?.removeSurrounding("\"")
+        val rawBssid = candidates.mapNotNull { it.bssid }.firstOrNull { isValidBssid(it) }?.uppercase() ?: ""
+        val ssid = when {
+            rawSsid != null -> rawSsid
+            !hasLocationPermission() -> "Location Needed"
+            !isLocationEnabled() -> "Turn On Location"
+            else -> "Hidden / Unknown"
         }
-        val bssid = info.bssid?.uppercase() ?: ""
+        val bssid = rawBssid
         val freq = info.frequency
         val band = ChannelAnalyzer.bandFromFrequency(freq)
         val channel = ChannelAnalyzer.channelFromFrequency(freq)
         val matchingAp = cachedAps.firstOrNull {
-            bssid.isNotBlank() && bssid != "02:00:00:00:00:00" && it.bssid.equals(bssid, ignoreCase = true)
+            bssid.isNotBlank() && it.bssid.equals(bssid, ignoreCase = true)
         }
         val widthMhz = matchingAp?.channelWidthMhz ?: 20
         val standard = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
