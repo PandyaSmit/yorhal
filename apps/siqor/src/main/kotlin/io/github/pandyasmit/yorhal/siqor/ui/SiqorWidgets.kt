@@ -753,7 +753,7 @@ fun AboutPermissionsDialog(onDismiss: () -> Unit) {
                     Text("ABOUT & PERMISSIONS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
                     Icon(Icons.Outlined.Close, "Close", tint = t.textMuted, modifier = Modifier.size(20.dp).clickable { onDismiss() })
                 }
-                Text("Siqor v0.3.2 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text("Siqor v0.3.3 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
                 Text(
                     "Local-first Wi-Fi analyzer, roaming & traceroute diagnostics, home-screen widget, and dependable hotspot workbench. Zero analytics, zero cloud sync, zero ads. The optional Speed Test contacts speed.cloudflare.com over HTTPS only when you tap Run.",
                     fontSize = 12.sp,
