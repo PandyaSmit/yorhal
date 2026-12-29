@@ -18,7 +18,7 @@ jobs:
       qylak: ${{ steps.filter.outputs.qylak }}
       siqor: ${{ steps.filter.outputs.siqor }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -40,7 +40,7 @@ jobs:
     if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -56,7 +56,7 @@ jobs:
     if: needs.changes.outputs.core == 'true' || needs.changes.outputs.qylak == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -88,7 +88,7 @@ jobs:
     if: needs.changes.outputs.core == 'true' || needs.changes.outputs.siqor == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
