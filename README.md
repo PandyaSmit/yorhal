@@ -78,8 +78,9 @@ The static website in [`site/`](site/) deploys automatically via [`.github/workf
 
 ## Branching & Documentation
 
-- Active work lives on **`development`** (via short-lived `feat/*` and `fix/*` branches).
-- **`main`** receives milestone promotions and triggers GitHub Pages deployments on `site/**` changes.
+- **`main`** is the single permanent branch (always releasable) and triggers GitHub Pages deployments on `site/**` changes.
+- Features, fixes, and unreleased apps live on short-lived branches (`feat/<app>-*`, `fix/<app>-*`, `chore/*`) merged independently into `main`.
+- Releases are triggered per app by `<app>-v<major>.<minor>.<patch>` tags.
 - See [docs/branching-and-releases.md](docs/branching-and-releases.md), [docs/envelope-format.md](docs/envelope-format.md), [docs/todo.md](docs/todo.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## License

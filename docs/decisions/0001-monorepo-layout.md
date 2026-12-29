@@ -16,7 +16,7 @@ Yorhal will house multiple personal Android applications sharing design tokens, 
    - `:core:crypto-android` — Android Keystore and `BiometricPrompt` (`BIOMETRIC_STRONG`) integration.
 4. Keep `:core:storage` pure JVM so atomic writes, bounded JSON prefs, and monotonic lockout logic can be unit-tested on the host with injectable clocks.
 5. Keep `:core:*` completely app-agnostic — apps may depend on `:core:*`, never vice versa, and apps never depend on one another.
-6. Use `development` for ongoing work and promote to `main` at milestones.
+6. *(Updated 2026-12-29)* Use **trunk-based development on `main`** with short-lived `feat/*`, `fix/*`, and `chore/*` branches so each app releases independently without blocking others (retiring the shared `development` branch).
 
 ## Consequences
 
