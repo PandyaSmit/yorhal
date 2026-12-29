@@ -19,7 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Decode release keystore
         env:
           KEYSTORE_B64: ${{ secrets.YORHAL_KEYSTORE_BASE64 }}
@@ -76,7 +76,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Decode release keystore
         env:
           KEYSTORE_B64: ${{ secrets.YORHAL_KEYSTORE_BASE64 }}
