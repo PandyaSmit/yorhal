@@ -7,7 +7,7 @@ javaTarget = "17"
 
 # Build plugins
 agp = "8.6.1"
-kotlin = "2.0.21"
+kotlin = "2.5.0"
 
 # AndroidX & Compose
 composeBom = "2025.05.00"
