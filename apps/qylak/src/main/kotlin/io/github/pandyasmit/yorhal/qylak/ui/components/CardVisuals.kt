@@ -312,13 +312,13 @@ fun GradientCreditCard(
         if (!previewOnly) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
             Row(Modifier.fillMaxWidth()) {
-                // CVV
+                // CVV (tap to copy + reveal for 20s; tap again while shown to hide)
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .clickable {
                             if (item.cvv.isBlank()) return@clickable
-                            if (cvvState != null) onHideSecret() else onRevealCvv()
+                            if (cvvState != null) onHideSecret() else onCopyCvv()
                         }
                         .padding(vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -338,13 +338,13 @@ fun GradientCreditCard(
                     )
                 }
                 Box(Modifier.width(1.dp).height(44.dp).background(t.border))
-                // CARD PIN
+                // CARD PIN (tap to copy + reveal for 20s; tap again while shown to hide)
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .clickable {
                             if (item.pin.isBlank()) return@clickable
-                            if (pinState != null) onHideSecret() else onRevealPin()
+                            if (pinState != null) onHideSecret() else onCopyPin()
                         }
                         .padding(vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

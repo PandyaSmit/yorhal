@@ -107,6 +107,7 @@ data class AppPrefs(
     val autoLock: AutoLockOption = AutoLockOption.MIN_1,
     val sortOrder: VaultSortOrder = VaultSortOrder.FAVORITES_FIRST,
     val lastBackupEpochMs: Long = 0L,
+    val lastSeenVersion: String = "",
     val vaultLockout: LockoutState = LockoutState(),
     val stepUpLockout: LockoutState = LockoutState(),
 )

@@ -81,6 +81,7 @@ class VaultRepository(
             sortOrder = VaultSortOrder.entries.firstOrNull { it.name == o.optCleanString("sortOrder") }
                 ?: VaultSortOrder.FAVORITES_FIRST,
             lastBackupEpochMs = o.optLong("lastBackupEpochMs", 0L).coerceAtLeast(0L),
+            lastSeenVersion = o.optCleanString("lastSeenVersion"),
             vaultLockout = LockoutState(
                 failedAttempts = o.optInt("vaultFailedAttempts", 0).coerceAtLeast(0),
                 lockoutUntilEpochMs = o.optLong("vaultLockoutEpochMs", 0L).coerceAtLeast(0L),
@@ -113,6 +114,7 @@ class VaultRepository(
             .put("autoLock", prefs.autoLock.key)
             .put("sortOrder", prefs.sortOrder.name)
             .put("lastBackupEpochMs", prefs.lastBackupEpochMs)
+            .put("lastSeenVersion", prefs.lastSeenVersion)
             .put("vaultFailedAttempts", prefs.vaultLockout.failedAttempts)
             .put("vaultLockoutEpochMs", prefs.vaultLockout.lockoutUntilEpochMs)
             .put("vaultLockoutElapsedMs", prefs.vaultLockout.lockoutUntilElapsedMs)

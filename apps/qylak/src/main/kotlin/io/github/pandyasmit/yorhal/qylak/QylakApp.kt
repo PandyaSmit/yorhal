@@ -509,4 +509,13 @@ private fun UnlockedVaultShell(
 
     if (showSetPinDialog) SetStepUpPinDialog(onSave = viewModel::setStepUpPin, onDismiss = { showSetPinDialog = false })
     if (showChangePassDialog) ChangePassphraseDialog(onSave = viewModel::changeMasterPassphrase, onDismiss = { showChangePassDialog = false })
+
+    if (state.prefs.lastSeenVersion != io.github.pandyasmit.yorhal.qylak.ui.security.CURRENT_QYLAK_VERSION) {
+        io.github.pandyasmit.yorhal.qylak.ui.security.ReleaseNotesDialog(
+            isUpgradePrompt = true,
+            onDismiss = {
+                viewModel.markReleaseNotesSeen(io.github.pandyasmit.yorhal.qylak.ui.security.CURRENT_QYLAK_VERSION)
+            },
+        )
+    }
 }

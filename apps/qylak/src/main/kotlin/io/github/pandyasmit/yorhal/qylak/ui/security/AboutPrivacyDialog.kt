@@ -29,6 +29,7 @@ import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 @Composable
 fun AboutPrivacyDialog(
     onDismiss: () -> Unit,
+    onOpenReleaseNotes: (() -> Unit)? = null,
 ) {
     val t = LocalYorhalTactical.current
     AlertDialog(
@@ -49,7 +50,7 @@ fun AboutPrivacyDialog(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                 )
-                TacticalBadge("v1.1.3", tone = TacticalTone.OK)
+                TacticalBadge("v$CURRENT_QYLAK_VERSION", tone = TacticalTone.OK)
             }
         },
         text = {
@@ -84,6 +85,17 @@ fun AboutPrivacyDialog(
         confirmButton = {
             TacticalButton(text = "CLOSE", tone = TacticalTone.PRIMARY, onClick = onDismiss)
         },
+        dismissButton = if (onOpenReleaseNotes != null) {
+            {
+                TacticalButton(
+                    text = "WHAT'S NEW",
+                    onClick = {
+                        onDismiss()
+                        onOpenReleaseNotes()
+                    },
+                )
+            }
+        } else null,
     )
 }
 

@@ -1003,6 +1003,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun setClipboardTimeout(seconds: Int) = updatePrefs { it.copy(clipboardTimeoutSec = seconds.coerceIn(15, 120)) }
     fun setAutoLock(option: AutoLockOption) = updatePrefs { it.copy(autoLock = option) }
     fun setSortOrder(order: VaultSortOrder) = updatePrefs { it.copy(sortOrder = order) }
+    fun markReleaseNotesSeen(version: String) = updatePrefs { it.copy(lastSeenVersion = version) }
 
     private fun updatePrefs(transform: (AppPrefs) -> AppPrefs) {
         val next = transform(_state.value.prefs)
