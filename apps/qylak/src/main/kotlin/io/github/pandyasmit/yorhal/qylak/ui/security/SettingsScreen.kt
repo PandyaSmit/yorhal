@@ -122,6 +122,7 @@ fun SettingsScreen(
     val t = LocalYorhalTactical.current
     var showWipeConfirm by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showReleaseNotes by remember { mutableStateOf(false) }
 
     val findings = remember(audit) {
         listOf(
@@ -528,6 +529,11 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TacticalButton(
+                        text = "RELEASE NOTES (v$CURRENT_QYLAK_VERSION)",
+                        onClick = { showReleaseNotes = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TacticalButton(
                         text = "LOAD SAMPLE ITEMS",
                         leadingIcon = Icons.Rounded.AutoAwesome,
                         onClick = onLoadSamples,
@@ -552,7 +558,14 @@ fun SettingsScreen(
     }
 
     if (showAbout) {
-        AboutPrivacyDialog(onDismiss = { showAbout = false })
+        AboutPrivacyDialog(
+            onDismiss = { showAbout = false },
+            onOpenReleaseNotes = { showReleaseNotes = true },
+        )
+    }
+
+    if (showReleaseNotes) {
+        ReleaseNotesDialog(onDismiss = { showReleaseNotes = false })
     }
 
     if (showWipeConfirm) {

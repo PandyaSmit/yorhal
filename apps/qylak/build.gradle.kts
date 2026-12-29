@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.pandyasmit.yorhal.qylak"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 8
-        versionName = "1.1.3"
+        versionCode = 9
+        versionName = "1.1.4"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -32,7 +32,16 @@ android {
         file(releaseStorePath).exists()
     val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
     if (requireReleaseSigning && !hasReleaseKey) {
-        error("REQUIRE_RELEASE_SIGNING=true but YORHAL release keystore env vars are missing or keystore file does not exist.")
+        val projectPath = project.path
+        gradle.taskGraph.whenReady {
+            val buildingThisRelease = allTasks.any {
+                it.path.startsWith("$projectPath:") &&
+                    (it.name == "assembleRelease" || it.name == "bundleRelease" || it.name == "validateSigningRelease")
+            }
+            if (buildingThisRelease) {
+                error("REQUIRE_RELEASE_SIGNING=true but YORHAL Qylak release keystore env vars are missing or keystore file does not exist.")
+            }
+        }
     }
 
     signingConfigs {

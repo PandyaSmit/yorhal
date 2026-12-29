@@ -4,6 +4,10 @@ All notable changes to apps in the **Yorhal** monorepo are documented here.
 
 ## Qylak
 
+### v1.1.4 (versionCode 9)
+- **Card CVV & PIN copy + reveal:** Tapping the `CVV` or `CARD PIN` footer cells on a card now copies the value (with sensitive auto-clear) and reveals it for 20s; tap again while visible to hide early.
+- **In-app release notes:** Added offline `ReleaseNotesDialog` accessible from `SEC → MORE → RELEASE NOTES` and `About & Security → WHAT'S NEW`, plus a one-time summary popup after updating (`AppPrefs.lastSeenVersion`).
+
 ### v1.1.3 (versionCode 8)
 - **Critical fix:** Fixed encrypted `.qylak.json` backup import falsely failing with *"Wrong backup passphrase or damaged file"* when the backup contained at least one `LOGIN` item (the single-line decrypted JSON contained `"url"`, `"username"`, and `"password"`, which erroneously triggered the CSV heuristic).
 - Skipped CSV/Bitwarden heuristics completely for decrypted Qylak backups (`sourceEncrypted = true`) and guarded `InteropCodecs.isLikelyCsv()` against JSON inputs.
@@ -27,3 +31,23 @@ All notable changes to apps in the **Yorhal** monorepo are documented here.
 
 ### v1.0.2 (versionCode 4)
 - Matched launcher icon shield to in-app emblem, fixed category tile gradient rendering, and hardened Android Keystore TEE biometric unlock + `saveMutex` concurrency fixes.
+
+## Siqor
+
+### v0.3.3 (versionCode 6)
+- **First signed GitHub Release:** Added isolated `siqor-v*` release workflow and scoped `REQUIRE_RELEASE_SIGNING` per app module.
+
+### v0.3.2 (versionCode 5)
+- Added unified **Device Manager** across `NET → LAN` and `HOTSPOT → Connected Devices` with persistent per-network nicknames, trust flags (`TRUSTED` / `UNKNOWN` / `WATCH`), `NEW` badges, and OS-supported router/tethering actions.
+
+### v0.3.1 (versionCode 4)
+- Fixed Android 12+ SSID lookup (`FLAG_INCLUDE_LOCATION_INFO` + `"Turn On Location"` state), added Keystore-encrypted per-SSID saved Wi-Fi passwords (visible inside Share QR and Connection Details), and added tappable Link Health breakdown dialog.
+
+### v0.3.0 (versionCode 3)
+- Added 1-tap Speed Test shortcuts, BSSID roaming event log & channel congestion snapshots, ICMP Traceroute, Hotspot session tags & thermal/battery peaks, `4×1` `SiqorGlanceWidget`, and offline Diagnostics Report export.
+
+### v0.2.0 (versionCode 2)
+- Added `NET` diagnostics tab (LAN scanner + 10-port probe, Ping/Jitter sparkline, user-initiated Cloudflare Speed Test, raw UDP/53 DNS lookup, Wake-on-LAN) and Hotspot Tx/Rx rate sparkline.
+
+### v0.1.0 (versionCode 1)
+- Initial Wi-Fi analyzer (2.4 / 5 / 6 GHz channels, DFS/PSC, IE decoder, OUI lookup, security & health scoring), built-in ISO/IEC 18004 QR generator, and Hotspot workbench (Mode A watchdog + Quick Settings tile; Mode B local-only hotspot).
