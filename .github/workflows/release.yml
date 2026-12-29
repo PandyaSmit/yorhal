@@ -11,8 +11,6 @@ permissions:
 jobs:
   qylak-release:
     runs-on: ubuntu-latest
-    env:
-      REQUIRE_RELEASE_SIGNING: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -35,6 +33,7 @@ jobs:
         run: ./gradlew :core:crypto:test :core:storage:test :apps:qylak:testDebugUnitTest --no-daemon --console=plain
       - name: Build signed release APK
         env:
+          REQUIRE_RELEASE_SIGNING: 'true'
           YORHAL_KEYSTORE_PASSWORD: ${{ secrets.YORHAL_KEYSTORE_PASSWORD }}
           YORHAL_QYLAK_KEY_ALIAS: ${{ secrets.YORHAL_QYLAK_KEY_ALIAS }}
           YORHAL_QYLAK_KEY_PASSWORD: ${{ secrets.YORHAL_QYLAK_KEY_PASSWORD }}
