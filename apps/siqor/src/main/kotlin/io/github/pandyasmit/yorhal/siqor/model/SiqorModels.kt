@@ -176,6 +176,9 @@ data class HotspotSnapshot(
     val startedAtMs: Long = 0L,
     val sourceLabel: String = "System Hotspot",
     val alertActive: String = "",
+    val sessionTag: String = "General",
+    val peakTempCelsius: Float = 0f,
+    val minBatteryPct: Int = -1,
 )
 
 data class LocalOnlyHotspotState(
@@ -198,6 +201,9 @@ data class HotspotSession(
     val interfaceName: String,
     val mode: String,
     val endReason: String,
+    val tag: String = "General",
+    val peakTempCelsius: Float = 0f,
+    val minBatteryPct: Int = -1,
 )
 
 data class SavedHotspotProfile(

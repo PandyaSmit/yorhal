@@ -53,6 +53,9 @@ class HotspotWatchdogService : Service() {
     private var prevRx = 0L
     private var prevTickMs = 0L
     private var peakRateBps = 0L
+    private var peakTempC = 0f
+    private var minBatteryPct = 100
+    private var activeTag = "General"
     private var activeInterface = "System"
     private var lastTrafficAtMs = 0L
 
@@ -66,6 +69,7 @@ class HotspotWatchdogService : Service() {
     companion object {
         const val ACTION_START = "io.github.pandyasmit.yorhal.siqor.WATCHDOG_START"
         const val ACTION_STOP = "io.github.pandyasmit.yorhal.siqor.WATCHDOG_STOP"
+        const val EXTRA_TAG = "session_tag"
         const val CHANNEL_WATCHDOG = "siqor_watchdog"
         const val CHANNEL_ALERTS = "siqor_alerts"
         private const val NOTIF_ID = 4101
@@ -79,8 +83,10 @@ class HotspotWatchdogService : Service() {
         private val _rateHistory = MutableStateFlow<List<HotspotRateSample>>(emptyList())
         val rateHistory: StateFlow<List<HotspotRateSample>> = _rateHistory.asStateFlow()
 
-        fun start(context: Context) {
-            val intent = Intent(context, HotspotWatchdogService::class.java).setAction(ACTION_START)
+        fun start(context: Context, tag: String = "General") {
+            val intent = Intent(context, HotspotWatchdogService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_TAG, tag)
             ContextCompat.startForegroundService(context, intent)
         }
 
@@ -105,6 +111,7 @@ class HotspotWatchdogService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
+                intent?.getStringExtra(EXTRA_TAG)?.takeIf { it.isNotBlank() }?.let { activeTag = it }
                 if (!_isRunning.value) {
                     beginSession()
                 }
@@ -124,6 +131,8 @@ class HotspotWatchdogService : Service() {
         prevRx = rx
         prevTickMs = now
         peakRateBps = 0L
+        peakTempC = 0f
+        minBatteryPct = 100
         firedCap75 = false
         firedCap90 = false
         firedCap100 = false
@@ -173,6 +182,8 @@ class HotspotWatchdogService : Service() {
         val det = hotspotManager.detectHotspotInterface()
         if (det.interfaceName.isNotBlank()) activeInterface = det.interfaceName
         val health = hotspotManager.readDeviceHealth()
+        if (health.tempCelsius > peakTempC) peakTempC = health.tempCelsius
+        if (health.batteryPct in 0..minBatteryPct) minBatteryPct = health.batteryPct
         val uptimeSec = ((now - startedAtMs) / 1000L).coerceAtLeast(0L)
         val prefs = repository.loadPrefs()
 
@@ -232,8 +243,12 @@ class HotspotWatchdogService : Service() {
             startedAtMs = startedAtMs,
             sourceLabel = if (det.isActive) "System Hotspot Active" else "Watchdog Listening",
             alertActive = alertText,
+            sessionTag = activeTag,
+            peakTempCelsius = peakTempC,
+            minBatteryPct = if (minBatteryPct <= 100) minBatteryPct else -1,
         )
         _snapshot.value = snap
+        _rateHistory.value = (_rateHistory.value + HotspotRateSample(txRate, rxRate)).takeLast(60)
 
         val summary = "${formatDuration(uptimeSec)} · ${formatBytes(txSession + rxSession)} · " +
             "↑${formatRate(txRate)} ↓${formatRate(rxRate)} · ${health.batteryPct}% · ${"%.1f".format(health.tempCelsius)}°C"
@@ -256,6 +271,9 @@ class HotspotWatchdogService : Service() {
                 interfaceName = activeInterface,
                 mode = "Watchdog",
                 endReason = reason,
+                tag = activeTag,
+                peakTempCelsius = peakTempC,
+                minBatteryPct = if (minBatteryPct <= 100) minBatteryPct else -1,
             )
             runCatching { repository.appendSession(session) }
         }

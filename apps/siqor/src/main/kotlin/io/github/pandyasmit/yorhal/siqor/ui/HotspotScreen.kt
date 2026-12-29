@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,12 +50,14 @@ import androidx.compose.ui.unit.sp
 import io.github.pandyasmit.yorhal.core.design.components.TacticalBadge
 import io.github.pandyasmit.yorhal.core.design.components.TacticalButton
 import io.github.pandyasmit.yorhal.core.design.components.TacticalCard
+import io.github.pandyasmit.yorhal.core.design.components.TacticalChip
 import io.github.pandyasmit.yorhal.core.design.components.TacticalSectionHeader
 import io.github.pandyasmit.yorhal.core.design.components.TacticalSegmentBar
 import io.github.pandyasmit.yorhal.core.design.components.TacticalTone
 import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 import io.github.pandyasmit.yorhal.core.design.theme.tabularMono
 import io.github.pandyasmit.yorhal.siqor.domain.QrCodeEncoder
+import io.github.pandyasmit.yorhal.siqor.model.HOTSPOT_SESSION_TAGS
 import io.github.pandyasmit.yorhal.siqor.model.SecurityType
 import io.github.pandyasmit.yorhal.siqor.service.formatBytes
 import io.github.pandyasmit.yorhal.siqor.service.formatDuration
@@ -67,6 +70,7 @@ import java.util.Locale
 @Composable
 fun HotspotScreen(
     state: SiqorUiState,
+    onSelectTag: (String) -> Unit,
     onStartWatchdog: () -> Unit,
     onStopWatchdog: () -> Unit,
     onStartLocalHotspot: () -> Unit,
@@ -153,6 +157,19 @@ fun HotspotScreen(
                 TacticalBadge(hs.alertActive, TacticalTone.WARN)
             }
 
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                HOTSPOT_SESSION_TAGS.forEach { tag ->
+                    TacticalChip(
+                        label = tag,
+                        selected = state.selectedHotspotTag == tag,
+                        onClick = { onSelectTag(tag) },
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TacticalButton(
@@ -485,9 +502,13 @@ fun HotspotScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(df.format(Date(s.startedAtMs)), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.text)
+                                Text("${df.format(Date(s.startedAtMs))} · ${s.tag}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.text)
                                 Text(
-                                    "${formatDuration(s.durationSeconds)} · ${s.interfaceName} · peak ${formatRate(s.peakRateBps)}",
+                                    buildString {
+                                        append("${formatDuration(s.durationSeconds)} · ${s.interfaceName} · peak ${formatRate(s.peakRateBps)}")
+                                        if (s.peakTempCelsius > 0f) append(" · ${"%.1f".format(s.peakTempCelsius)}°C")
+                                        if (s.minBatteryPct in 0..100) append(" · min ${s.minBatteryPct}%")
+                                    },
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp,
                                     color = t.textDim,

@@ -14,9 +14,11 @@ import io.github.pandyasmit.yorhal.siqor.data.SiqorRepository
 import io.github.pandyasmit.yorhal.siqor.data.WifiScannerMonitor
 import io.github.pandyasmit.yorhal.siqor.domain.ChannelAnalyzer
 import io.github.pandyasmit.yorhal.siqor.domain.NetDiagnostics
+import io.github.pandyasmit.yorhal.siqor.domain.Phase3Engines
 import io.github.pandyasmit.yorhal.siqor.domain.SecurityAndHealth
 import io.github.pandyasmit.yorhal.siqor.model.Band
 import io.github.pandyasmit.yorhal.siqor.model.ChannelOverlapStats
+import io.github.pandyasmit.yorhal.siqor.model.ChannelSnapshot
 import io.github.pandyasmit.yorhal.siqor.model.ConnectedLink
 import io.github.pandyasmit.yorhal.siqor.model.DnsQueryResult
 import io.github.pandyasmit.yorhal.siqor.model.DnsRecordType
@@ -31,6 +33,7 @@ import io.github.pandyasmit.yorhal.siqor.model.NetTool
 import io.github.pandyasmit.yorhal.siqor.model.PingSample
 import io.github.pandyasmit.yorhal.siqor.model.PingStats
 import io.github.pandyasmit.yorhal.siqor.model.PortResult
+import io.github.pandyasmit.yorhal.siqor.model.RoamingEvent
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
 import io.github.pandyasmit.yorhal.siqor.model.ScanFilter
 import io.github.pandyasmit.yorhal.siqor.model.ScanThrottleState
@@ -39,9 +42,13 @@ import io.github.pandyasmit.yorhal.siqor.model.SecurityType
 import io.github.pandyasmit.yorhal.siqor.model.SiqorPrefs
 import io.github.pandyasmit.yorhal.siqor.model.SiqorTab
 import io.github.pandyasmit.yorhal.siqor.model.SpeedTestResult
+import io.github.pandyasmit.yorhal.siqor.model.TracerouteHop
 import io.github.pandyasmit.yorhal.siqor.model.WifiNetwork
 import io.github.pandyasmit.yorhal.siqor.model.WolDevice
 import io.github.pandyasmit.yorhal.siqor.service.HotspotWatchdogService
+import io.github.pandyasmit.yorhal.siqor.service.formatBytes
+import io.github.pandyasmit.yorhal.siqor.service.formatDuration
+import io.github.pandyasmit.yorhal.siqor.widget.SiqorGlanceWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -55,7 +62,7 @@ import java.util.UUID
 
 data class SiqorUiState(
     val selectedTab: SiqorTab = SiqorTab.HOME,
-    val selectedNetTool: NetTool = NetTool.LAN,
+    val selectedNetTool: NetTool = NetTool.SPEED,
     val prefs: SiqorPrefs = SiqorPrefs(),
     val hasLocationPermission: Boolean = false,
     val isLocationEnabled: Boolean = false,
@@ -71,9 +78,13 @@ data class SiqorUiState(
     val health: HealthReport = HealthReport(0, "OFFLINE", "Waiting for link...", emptyList()),
     val findings: List<SecurityFinding> = emptyList(),
     val selectedNetwork: WifiNetwork? = null,
+    // Phase 3 Wi-Fi deep-dive
+    val roamingEvents: List<RoamingEvent> = emptyList(),
+    val channelSnapshots: List<ChannelSnapshot> = emptyList(),
     // Hotspot
     val hotspot: HotspotSnapshot = HotspotSnapshot(),
     val hotspotRateHistory: List<HotspotRateSample> = emptyList(),
+    val selectedHotspotTag: String = "General",
     val watchdogRunning: Boolean = false,
     val localHotspot: LocalOnlyHotspotState = LocalOnlyHotspotState(),
     val clients: List<HotspotClient> = emptyList(),
@@ -81,7 +92,7 @@ data class SiqorUiState(
     val sessions: List<HotspotSession> = emptyList(),
     val savedProfile: SavedHotspotProfile = SavedHotspotProfile(),
     val revealedHotspotPassword: String = "",
-    // NET tools (Phase 2)
+    // NET tools (Phase 2 & 3)
     val lanHosts: List<LanHost> = emptyList(),
     val isScanningLan: Boolean = false,
     val lanScanProgress: Float = 0f,
@@ -92,6 +103,8 @@ data class SiqorUiState(
     val isPinging: Boolean = false,
     val pingSamples: List<PingSample> = emptyList(),
     val pingStats: PingStats = PingStats(),
+    val isTracingRoute: Boolean = false,
+    val tracerouteHops: List<TracerouteHop> = emptyList(),
     val isRunningSpeedTest: Boolean = false,
     val speedStage: String = "",
     val speedProgress: Float = 0f,
@@ -118,12 +131,16 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
             savedProfile = repo.loadHotspotProfile(),
             speedHistory = repo.loadSpeedHistory(),
             wolDevices = repo.loadWolDevices(),
+            roamingEvents = repo.loadRoamingLog(),
+            channelSnapshots = repo.loadChannelSnapshots(),
         ),
     )
     val state: StateFlow<SiqorUiState> = _state.asStateFlow()
 
     private var userPickedGraphBand = false
+    private var lastObservedLink: ConnectedLink? = null
     private var pingJob: Job? = null
+    private var traceJob: Job? = null
     private var speedJob: Job? = null
 
     private val scanReceiver = object : BroadcastReceiver() {
@@ -148,6 +165,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
                 if (!running) {
                     _state.update { it.copy(sessions = repo.loadSessions()) }
                 }
+                pushWidgetUpdate()
             }
         }
         viewModelScope.launch {
@@ -191,6 +209,19 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectNetTool(tool: NetTool) {
         _state.update { it.copy(selectedNetTool = tool) }
+    }
+
+    fun selectNetToolByName(name: String?) {
+        val target = NetTool.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return
+        _state.update { it.copy(selectedNetTool = target) }
+    }
+
+    /** Keeps Speed Test 1 tap away from HOME or the global top header bar. */
+    fun openSpeedTest(autoStart: Boolean = false) {
+        _state.update { it.copy(selectedTab = SiqorTab.NET, selectedNetTool = NetTool.SPEED) }
+        if (autoStart && !_state.value.isRunningSpeedTest) {
+            runSpeedTest()
+        }
     }
 
     fun openPingForHost(host: String) {
@@ -245,6 +276,27 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(selectedNetwork = network) }
     }
 
+    fun saveChannelSnapshot() {
+        val st = _state.value
+        val bandAps = st.networks.count { it.band == st.graphBand }
+        val snap = Phase3Engines.buildChannelSnapshot(st.graphBand, bandAps, st.overlapStats)
+        val updated = repo.appendChannelSnapshot(snap)
+        _state.update { it.copy(channelSnapshots = updated) }
+        showToast("Saved ${st.graphBand.label} channel snapshot.")
+    }
+
+    fun clearChannelSnapshots() {
+        repo.clearChannelSnapshots()
+        _state.update { it.copy(channelSnapshots = emptyList()) }
+        showToast("Channel snapshots cleared.")
+    }
+
+    fun clearRoamingLog() {
+        repo.clearRoamingLog()
+        _state.update { it.copy(roamingEvents = emptyList()) }
+        showToast("Roaming log cleared.")
+    }
+
     fun onPermissionsChanged() {
         refreshWifiAndAnalysis()
     }
@@ -290,6 +342,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         val wifiOn = scanner.isWifiEnabled()
         val aps = if (hasPerm) scanner.readCachedScanResults() else emptyList()
         val link = scanner.readConnectedLink(aps)
+        checkRoamingTransition(link)
 
         val graphBand = when {
             userPickedGraphBand -> _state.value.graphBand
@@ -333,6 +386,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
                 isScanning = if (fromScanCallback) false else false,
             )
         }
+        pushWidgetUpdate()
     }
 
     private fun refreshLiveTelemetry() {
@@ -341,6 +395,8 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         val wifiOn = scanner.isWifiEnabled()
         val curAps = _state.value.networks
         val link = scanner.readConnectedLink(curAps)
+        checkRoamingTransition(link)
+
         val overlap = ChannelAnalyzer.analyzeBand(
             band = _state.value.graphBand,
             networks = curAps,
@@ -362,6 +418,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
                 isCharging = dev.isCharging,
                 tempCelsius = dev.tempCelsius,
                 sourceLabel = if (det.isActive) "System Hotspot Active" else "Hotspot Standby",
+                sessionTag = _state.value.selectedHotspotTag,
             )
         } else {
             HotspotWatchdogService.snapshot.value
@@ -384,9 +441,45 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
                 watchdogRunning = watchdogOn,
             )
         }
+        pushWidgetUpdate()
     }
 
-    // ---- NET Tools (Phase 2) ----
+    private fun checkRoamingTransition(current: ConnectedLink) {
+        val event = Phase3Engines.detectRoamingEvent(lastObservedLink, current)
+        if (current.isConnected) {
+            lastObservedLink = current
+        }
+        if (event != null) {
+            val updated = repo.appendRoamingEvent(event)
+            _state.update { it.copy(roamingEvents = updated) }
+        }
+    }
+
+    private fun pushWidgetUpdate() {
+        val st = _state.value
+        val lastSpeed = st.speedHistory.firstOrNull()
+        val (title, primary, secondary) = when {
+            st.watchdogRunning -> Triple(
+                "SIQOR · WATCHDOG",
+                "${formatDuration(st.hotspot.uptimeSeconds)} · ${formatBytes(st.hotspot.txBytesSession + st.hotspot.rxBytesSession)}",
+                "${st.hotspot.sessionTag} · ${st.hotspot.batteryPct}% · ${"%.1f".format(st.hotspot.tempCelsius)}°C",
+            )
+            st.connected.isConnected -> Triple(
+                "SIQOR · ${st.connected.band.label.uppercase()} CH ${st.connected.channel}",
+                "${st.connected.ssid} (${st.connected.rssiDbm} dBm)",
+                lastSpeed?.let { "Last: ↓${"%.1f".format(it.downloadMbps)} ↑${"%.1f".format(it.uploadMbps)} Mbps" }
+                    ?: "Score ${st.health.score}/100 · ${st.health.grade}",
+            )
+            else -> Triple(
+                "SIQOR",
+                "Offline / No Wi-Fi",
+                if (st.hotspot.isActive) "System Hotspot Active" else "Tap SPEED to test connection",
+            )
+        }
+        SiqorGlanceWidget.pushSnapshot(getApplication(), title, primary, secondary)
+    }
+
+    // ---- NET Tools (Phase 2 & 3) ----
 
     fun scanLanSubnet() {
         val st = _state.value
@@ -465,6 +558,31 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(isPinging = false) }
     }
 
+    fun startTraceroute(target: String = _state.value.pingTarget) {
+        val clean = target.trim()
+        if (clean.isBlank()) {
+            showToast("Enter a host or IP to trace.")
+            return
+        }
+        traceJob?.cancel()
+        _state.update { it.copy(isTracingRoute = true, tracerouteHops = emptyList()) }
+        traceJob = viewModelScope.launch {
+            for (ttl in 1..18) {
+                if (!isActive) break
+                val hop = netClient.tracerouteHop(clean, ttl)
+                _state.update { it.copy(tracerouteHops = it.tracerouteHops + hop) }
+                if (hop.reachedTarget) break
+            }
+            _state.update { it.copy(isTracingRoute = false) }
+        }
+    }
+
+    fun stopTraceroute() {
+        traceJob?.cancel()
+        traceJob = null
+        _state.update { it.copy(isTracingRoute = false) }
+    }
+
     fun runSpeedTest() {
         if (_state.value.isRunningSpeedTest) return
         val label = if (_state.value.connected.isConnected) _state.value.connected.ssid else "Active Connection"
@@ -497,7 +615,8 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
                         speedHistory = updated,
                     )
                 }
-                showToast("Speed test complete: ${"%.1f".format(result.downloadMbps)} ↓ / ${"%.1f".format(result.uploadMbps)} ↑ Mbps")
+                pushWidgetUpdate()
+                showToast("Speed: ${"%.1f".format(result.downloadMbps)} ↓ / ${"%.1f".format(result.uploadMbps)} ↑ Mbps")
             }.onFailure { err ->
                 _state.update { it.copy(isRunningSpeedTest = false, speedStage = "", speedProgress = 0f) }
                 showToast("Speed test failed: ${err.message ?: "No connection"}")
@@ -514,6 +633,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
     fun clearSpeedHistory() {
         repo.clearSpeedHistory()
         _state.update { it.copy(speedHistory = emptyList()) }
+        pushWidgetUpdate()
         showToast("Speed test history cleared.")
     }
 
@@ -576,9 +696,13 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Hotspot ----
 
+    fun setHotspotTag(tag: String) {
+        _state.update { it.copy(selectedHotspotTag = tag) }
+    }
+
     fun startWatchdog() {
-        HotspotWatchdogService.start(getApplication())
-        showToast("Hotspot watchdog started.")
+        HotspotWatchdogService.start(getApplication(), _state.value.selectedHotspotTag)
+        showToast("Hotspot watchdog started (${_state.value.selectedHotspotTag}).")
     }
 
     fun stopWatchdog() {
@@ -656,6 +780,21 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportSessionsCsv(): String = repo.formatSessionsCsv(_state.value.sessions)
 
+    fun buildDiagnosticsReport(): String {
+        val st = _state.value
+        return Phase3Engines.formatDiagnosticsReport(
+            generatedAtMs = System.currentTimeMillis(),
+            link = st.connected,
+            health = st.health,
+            findings = st.findings,
+            overlap = st.overlapStats,
+            latestSpeed = st.speedHistory.firstOrNull(),
+            hotspot = st.hotspot,
+            roamingEvents = st.roamingEvents,
+            snapshots = st.channelSnapshots,
+        )
+    }
+
     fun clearSessions() {
         repo.clearSessions()
         _state.update { it.copy(sessions = emptyList()) }
@@ -678,6 +817,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         pingJob?.cancel()
+        traceJob?.cancel()
         speedJob?.cancel()
         hotspotManager.stopLocalOnlyHotspot()
         runCatching { getApplication<Application>().unregisterReceiver(scanReceiver) }

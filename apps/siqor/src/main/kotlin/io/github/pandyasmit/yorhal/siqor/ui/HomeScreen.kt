@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +56,8 @@ fun HomeScreen(
     onRequestPermissions: () -> Unit,
     onScanNow: () -> Unit,
     onOpenTab: (SiqorTab) -> Unit,
+    onRunSpeedTest: () -> Unit,
+    onOpenSpeedTab: () -> Unit,
     onPingGateway: (String) -> Unit,
     onToggleTechDetails: (Boolean) -> Unit,
     onToast: (String) -> Unit,
@@ -164,6 +167,54 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 RssiSparkline(samples = state.rssiHistory)
+            }
+        }
+
+        // Handy Speed Test Card (always 1 tap away)
+        val latestSpeed = state.speedHistory.firstOrNull()
+        TacticalCard(
+            borderColor = if (state.isRunningSpeedTest) t.accentBorder else t.border,
+            onClick = onOpenSpeedTab,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("SPEED TEST", fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, letterSpacing = 0.9.sp, color = t.textDim)
+                    if (state.isRunningSpeedTest) {
+                        Text(
+                            "${state.speedStage} · ${"%.1f".format(state.speedLiveMbps)} Mbps",
+                            style = MaterialTheme.typography.titleMedium.tabularMono(),
+                            color = t.accent,
+                        )
+                    } else if (latestSpeed != null) {
+                        Text(
+                            "↓ ${"%.1f".format(latestSpeed.downloadMbps)}  ↑ ${"%.1f".format(latestSpeed.uploadMbps)} Mbps",
+                            style = MaterialTheme.typography.titleMedium.tabularMono(),
+                            color = t.text,
+                        )
+                        Text(
+                            "Last: ${latestSpeed.latencyMs} ms · ${latestSpeed.networkLabel}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = t.textDim,
+                        )
+                    } else {
+                        Text("Check real throughput", style = MaterialTheme.typography.titleMedium, color = t.text)
+                    }
+                }
+                TacticalButton(
+                    text = if (state.isRunningSpeedTest) "Live" else "Run",
+                    leadingIcon = Icons.Outlined.Speed,
+                    tone = TacticalTone.PRIMARY,
+                    onClick = if (state.isRunningSpeedTest) onOpenSpeedTab else onRunSpeedTest,
+                )
+            }
+            if (state.isRunningSpeedTest) {
+                Spacer(Modifier.height(6.dp))
+                TacticalSegmentBar(activeCount = (state.speedProgress * 15).toInt().coerceIn(1, 15), tone = TacticalTone.PRIMARY)
             }
         }
 

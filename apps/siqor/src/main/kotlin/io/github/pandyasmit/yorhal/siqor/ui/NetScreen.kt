@@ -81,6 +81,8 @@ fun NetScreen(
     onSetPingTarget: (String) -> Unit,
     onStartPing: () -> Unit,
     onStopPing: () -> Unit,
+    onStartTrace: () -> Unit,
+    onStopTrace: () -> Unit,
     onRunSpeedTest: () -> Unit,
     onCancelSpeedTest: () -> Unit,
     onClearSpeedHistory: () -> Unit,
@@ -113,7 +115,7 @@ fun NetScreen(
 
         when (state.selectedNetTool) {
             NetTool.LAN -> LanScannerSection(state, onScanLan, onSelectHost)
-            NetTool.PING -> PingSection(state, onSetPingTarget, onStartPing, onStopPing)
+            NetTool.PING -> PingSection(state, onSetPingTarget, onStartPing, onStopPing, onStartTrace, onStopTrace)
             NetTool.SPEED -> SpeedTestSection(state, onRunSpeedTest, onCancelSpeedTest, onClearSpeedHistory)
             NetTool.DNS -> DnsSection(state, onQueryDns, onToast)
             NetTool.WOL -> WolSection(state, onAddWol, onDeleteWol, onSendWol)
@@ -286,12 +288,14 @@ private fun PingSection(
     onSetTarget: (String) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onStartTrace: () -> Unit,
+    onStopTrace: () -> Unit,
 ) {
     val t = LocalYorhalTactical.current
     val stats = state.pingStats
     val gw = state.connected.gateway.takeIf { state.connected.isConnected && it != "—" }
 
-    TacticalSectionHeader("Ping & Jitter", if (state.isPinging) "RUNNING" else "IDLE")
+    TacticalSectionHeader("Ping, Jitter & Trace", if (state.isPinging || state.isTracingRoute) "RUNNING" else "IDLE")
     TacticalCard {
         OutlinedTextField(
             value = state.pingTarget,
@@ -310,13 +314,21 @@ private fun PingSection(
             TacticalChip("9.9.9.9", selected = state.pingTarget == "9.9.9.9", onClick = { onSetTarget("9.9.9.9") })
         }
         Spacer(Modifier.height(10.dp))
-        TacticalButton(
-            text = if (state.isPinging) "Stop Ping" else "Start Ping (60s)",
-            leadingIcon = if (state.isPinging) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
-            tone = if (state.isPinging) TacticalTone.ERR else TacticalTone.PRIMARY,
-            onClick = { if (state.isPinging) onStop() else onStart() },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TacticalButton(
+                text = if (state.isPinging) "Stop Ping" else "Ping (60s)",
+                leadingIcon = if (state.isPinging) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
+                tone = if (state.isPinging) TacticalTone.ERR else TacticalTone.PRIMARY,
+                onClick = { if (state.isPinging) onStop() else onStart() },
+                modifier = Modifier.weight(1f),
+            )
+            TacticalButton(
+                text = if (state.isTracingRoute) "Stop Trace" else "Trace Route",
+                tone = if (state.isTracingRoute) TacticalTone.ERR else TacticalTone.DEFAULT,
+                onClick = { if (state.isTracingRoute) onStopTrace() else onStartTrace() },
+                modifier = Modifier.weight(1f),
+            )
+        }
         Spacer(Modifier.height(10.dp))
         PingSparkline(state.pingSamples)
         Spacer(Modifier.height(8.dp))
@@ -335,6 +347,22 @@ private fun PingSection(
                 fontSize = 10.sp,
                 color = t.textDim,
             )
+        }
+    }
+
+    if (state.tracerouteHops.isNotEmpty() || state.isTracingRoute) {
+        TacticalSectionHeader("Traceroute Hops", if (state.isTracingRoute) "PROBING..." else "${state.tracerouteHops.size} HOPS")
+        TacticalCard {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                state.tracerouteHops.forEach { hop ->
+                    val rttStr = hop.rttMs?.let { "${"%.1f".format(it)} ms" } ?: "—"
+                    KeyValueRow(
+                        "HOP ${hop.ttl}",
+                        "${hop.responderIp} · $rttStr",
+                        valueColor = if (hop.reachedTarget) t.ok else if (hop.responderIp == "*") t.textDim else t.text,
+                    )
+                }
+            }
         }
     }
 }

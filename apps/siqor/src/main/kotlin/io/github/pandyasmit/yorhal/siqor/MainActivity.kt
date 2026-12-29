@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TAB = "open_tab"
+        const val EXTRA_OPEN_NET_TOOL = "open_net_tool"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +40,9 @@ class MainActivity : ComponentActivity() {
     private fun handleIntentTab(intent: Intent?) {
         intent?.getStringExtra(EXTRA_OPEN_TAB)?.let { tabName ->
             viewModel.selectTabByName(tabName)
+        }
+        intent?.getStringExtra(EXTRA_OPEN_NET_TOOL)?.let { toolName ->
+            viewModel.selectNetToolByName(toolName)
         }
     }
 }

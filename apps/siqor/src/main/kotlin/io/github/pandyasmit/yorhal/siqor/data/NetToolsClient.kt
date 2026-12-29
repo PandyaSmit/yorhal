@@ -215,6 +215,26 @@ class NetToolsClient(context: Context) {
         if (m.find()) m.group(1)?.toDoubleOrNull() else null
     }.getOrNull()
 
+    suspend fun tracerouteHop(host: String, ttl: Int): io.github.pandyasmit.yorhal.siqor.model.TracerouteHop =
+        withContext(Dispatchers.IO) {
+            val safeHost = host.trim().filter { it.isLetterOrDigit() || it in ".-:" }
+            if (safeHost.isBlank()) {
+                return@withContext io.github.pandyasmit.yorhal.siqor.model.TracerouteHop(ttl, "*", null, false)
+            }
+            runCatching {
+                val startNs = System.nanoTime()
+                val proc = ProcessBuilder("/system/bin/ping", "-c", "1", "-t", ttl.toString(), "-W", "1", safeHost)
+                    .redirectErrorStream(true)
+                    .start()
+                val out = proc.inputStream.bufferedReader().readText()
+                proc.waitFor()
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+                io.github.pandyasmit.yorhal.siqor.domain.Phase3Engines.parseTracerouteHop(ttl, out, elapsedMs)
+            }.getOrElse {
+                io.github.pandyasmit.yorhal.siqor.model.TracerouteHop(ttl, "*", null, false)
+            }
+        }
+
     suspend fun queryDns(domain: String, type: DnsRecordType, serverIp: String): DnsQueryResult =
         withContext(Dispatchers.IO) {
             val cleanDomain = domain.trim()

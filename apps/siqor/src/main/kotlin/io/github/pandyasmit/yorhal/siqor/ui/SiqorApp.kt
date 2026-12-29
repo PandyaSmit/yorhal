@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -136,12 +137,20 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                             color = t.textDim,
                         )
                     }
-                    TacticalHeaderIconButton(
-                        icon = Icons.Outlined.Radar,
-                        contentDescription = "Scan Wi-Fi",
-                        primary = state.isScanning,
-                        onClick = { viewModel.triggerScan() },
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TacticalHeaderIconButton(
+                            icon = Icons.Outlined.Speed,
+                            contentDescription = "Speed Test",
+                            primary = state.isRunningSpeedTest,
+                            onClick = { viewModel.openSpeedTest(autoStart = false) },
+                        )
+                        TacticalHeaderIconButton(
+                            icon = Icons.Outlined.Radar,
+                            contentDescription = "Scan Wi-Fi",
+                            primary = state.isScanning,
+                            onClick = { viewModel.triggerScan() },
+                        )
+                    }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
 
@@ -160,6 +169,8 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onRequestPermissions = requestPerms,
                                 onScanNow = viewModel::triggerScan,
                                 onOpenTab = viewModel::selectTab,
+                                onRunSpeedTest = { viewModel.openSpeedTest(autoStart = true) },
+                                onOpenSpeedTab = { viewModel.openSpeedTest(autoStart = false) },
                                 onPingGateway = viewModel::openPingForHost,
                                 onToggleTechDetails = { v -> viewModel.updatePrefs { it.copy(showTechnicalDetails = v) } },
                                 onToast = viewModel::showToast,
@@ -170,6 +181,9 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onSelectGraphBand = viewModel::setGraphBand,
                                 onToggleHideWeak = { v -> viewModel.updatePrefs { it.copy(hideWeakOnGraph = v) } },
                                 onScanNow = viewModel::triggerScan,
+                                onSaveSnapshot = viewModel::saveChannelSnapshot,
+                                onClearSnapshots = viewModel::clearChannelSnapshots,
+                                onClearRoamingLog = viewModel::clearRoamingLog,
                                 onRequestPermissions = requestPerms,
                                 onSelectNetwork = viewModel::selectNetwork,
                                 onToast = viewModel::showToast,
@@ -183,6 +197,8 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onSetPingTarget = viewModel::setPingTarget,
                                 onStartPing = { viewModel.startPing() },
                                 onStopPing = viewModel::stopPing,
+                                onStartTrace = { viewModel.startTraceroute() },
+                                onStopTrace = viewModel::stopTraceroute,
                                 onRunSpeedTest = viewModel::runSpeedTest,
                                 onCancelSpeedTest = viewModel::cancelSpeedTest,
                                 onClearSpeedHistory = viewModel::clearSpeedHistory,
@@ -194,6 +210,7 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                             )
                             SiqorTab.HOTSPOT -> HotspotScreen(
                                 state = state,
+                                onSelectTag = viewModel::setHotspotTag,
                                 onStartWatchdog = viewModel::startWatchdog,
                                 onStopWatchdog = viewModel::stopWatchdog,
                                 onStartLocalHotspot = viewModel::startLocalOnlyHotspot,
@@ -210,7 +227,9 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                             SiqorTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,
                                 onUpdatePrefs = viewModel::updatePrefs,
+                                onExportReport = viewModel::buildDiagnosticsReport,
                                 onClearHistory = viewModel::clearSessions,
+                                onToast = viewModel::showToast,
                             )
                         }
                     }

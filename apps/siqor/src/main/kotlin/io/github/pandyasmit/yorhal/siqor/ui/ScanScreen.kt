@@ -57,6 +57,9 @@ fun ScanScreen(
     onSelectGraphBand: (Band) -> Unit,
     onToggleHideWeak: (Boolean) -> Unit,
     onScanNow: () -> Unit,
+    onSaveSnapshot: () -> Unit,
+    onClearSnapshots: () -> Unit,
+    onClearRoamingLog: () -> Unit,
     onRequestPermissions: () -> Unit,
     onSelectNetwork: (WifiNetwork?) -> Unit,
     onToast: (String) -> Unit,
@@ -196,6 +199,12 @@ fun ScanScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    TacticalButton(
+                        text = "Save Snapshot (${state.channelSnapshots.size})",
+                        onClick = onSaveSnapshot,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -226,6 +235,55 @@ fun ScanScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // BSSID Roaming Event Log
+        if (state.roamingEvents.isNotEmpty()) {
+            item {
+                TacticalSectionHeader("Roaming Log", "${state.roamingEvents.size} EVENTS")
+                Spacer(Modifier.height(4.dp))
+                TacticalCard {
+                    val df = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US) }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        state.roamingEvents.take(5).forEach { ev ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ev.note, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = t.text)
+                                    Text(
+                                        "${df.format(java.util.Date(ev.timestampMs))} · ${ev.fromBand}/CH${ev.fromChannel} (${ev.fromRssiDbm}) → ${ev.toBand}/CH${ev.toChannel} (${ev.toRssiDbm})",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 9.5.sp,
+                                        color = t.textDim,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TacticalButton("Clear Log", tone = TacticalTone.ERR, onClick = onClearRoamingLog, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+
+        // Channel Congestion Snapshots
+        if (state.channelSnapshots.isNotEmpty()) {
+            item {
+                TacticalSectionHeader("Channel History", "${state.channelSnapshots.size} SAVED")
+                Spacer(Modifier.height(4.dp))
+                TacticalCard {
+                    val df = remember { java.text.SimpleDateFormat("MMM dd HH:mm", java.util.Locale.US) }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.channelSnapshots.take(5).forEach { s ->
+                            KeyValueRow(
+                                "${df.format(java.util.Date(s.timestampMs))} · ${s.band.label}",
+                                "${s.apCount} APs · Best CH ${s.bestChannel} (${s.bestScore})",
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TacticalButton("Clear Snapshots", tone = TacticalTone.ERR, onClick = onClearSnapshots, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }

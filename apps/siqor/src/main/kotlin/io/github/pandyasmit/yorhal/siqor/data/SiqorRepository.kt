@@ -9,7 +9,10 @@ import io.github.pandyasmit.yorhal.core.design.theme.TacticalTheme
 import io.github.pandyasmit.yorhal.core.storage.AtomicFileStore
 import io.github.pandyasmit.yorhal.core.storage.JsonPrefsStore
 import io.github.pandyasmit.yorhal.core.storage.optCleanString
+import io.github.pandyasmit.yorhal.siqor.model.Band
+import io.github.pandyasmit.yorhal.siqor.model.ChannelSnapshot
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSession
+import io.github.pandyasmit.yorhal.siqor.model.RoamingEvent
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
 import io.github.pandyasmit.yorhal.siqor.model.SecurityType
 import io.github.pandyasmit.yorhal.siqor.model.SiqorPrefs
@@ -40,12 +43,16 @@ class SiqorRepository(context: Context) {
     private val secretFile = File(dir, "hotspot_secret.json")
     private val wolFile = File(dir, "wol_devices.json")
     private val speedFile = File(dir, "speed_history.json")
+    private val roamingFile = File(dir, "roaming_log.json")
+    private val snapshotsFile = File(dir, "channel_snapshots.json")
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "yorhal_siqor_hotspot_aes256"
         private const val MAX_SESSIONS = 100
         private const val MAX_SPEED_RESULTS = 30
+        private const val MAX_ROAMING_EVENTS = 60
+        private const val MAX_CHANNEL_SNAPSHOTS = 24
     }
 
     fun loadPrefs(): SiqorPrefs {
@@ -105,6 +112,9 @@ class SiqorRepository(context: Context) {
                             interfaceName = o.optCleanString("interfaceName"),
                             mode = o.optString("mode", "System"),
                             endReason = o.optCleanString("endReason"),
+                            tag = o.optString("tag", "General"),
+                            peakTempCelsius = o.optDouble("peakTempCelsius", 0.0).toFloat(),
+                            minBatteryPct = o.optInt("minBatteryPct", -1),
                         ),
                     )
                 }
@@ -132,7 +142,10 @@ class SiqorRepository(context: Context) {
                     .put("peakRateBps", s.peakRateBps)
                     .put("interfaceName", s.interfaceName)
                     .put("mode", s.mode)
-                    .put("endReason", s.endReason),
+                    .put("endReason", s.endReason)
+                    .put("tag", s.tag)
+                    .put("peakTempCelsius", s.peakTempCelsius.toDouble())
+                    .put("minBatteryPct", s.minBatteryPct),
             )
         }
         AtomicFileStore.writeUtf8(sessionsFile, arr.toString())
@@ -145,9 +158,10 @@ class SiqorRepository(context: Context) {
     fun formatSessionsCsv(sessions: List<HotspotSession>): String {
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val sb = StringBuilder()
-        sb.appendLine("id,mode,interface,started_at,ended_at,duration_sec,tx_bytes,rx_bytes,peak_bps,end_reason")
+        sb.appendLine("id,tag,mode,interface,started_at,ended_at,duration_sec,tx_bytes,rx_bytes,peak_bps,peak_temp_c,min_battery_pct,end_reason")
         for (s in sessions) {
             sb.append(csvEscape(s.id)).append(',')
+                .append(csvEscape(s.tag)).append(',')
                 .append(csvEscape(s.mode)).append(',')
                 .append(csvEscape(s.interfaceName)).append(',')
                 .append(csvEscape(df.format(Date(s.startedAtMs)))).append(',')
@@ -156,6 +170,8 @@ class SiqorRepository(context: Context) {
                 .append(s.txBytes).append(',')
                 .append(s.rxBytes).append(',')
                 .append(s.peakRateBps).append(',')
+                .append("%.1f".format(Locale.US, s.peakTempCelsius)).append(',')
+                .append(s.minBatteryPct).append(',')
                 .append(csvEscape(s.endReason))
                 .appendLine()
         }
@@ -330,5 +346,112 @@ class SiqorRepository(context: Context) {
 
     fun clearSpeedHistory() {
         AtomicFileStore.overwriteAndDelete(speedFile)
+    }
+
+    fun loadRoamingLog(): List<RoamingEvent> {
+        if (!roamingFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(AtomicFileStore.readUtf8Bounded(roamingFile, 256L * 1024L))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        RoamingEvent(
+                            id = o.optCleanString("id"),
+                            timestampMs = o.optLong("timestampMs", 0L),
+                            ssid = o.optCleanString("ssid"),
+                            fromBssid = o.optCleanString("fromBssid"),
+                            toBssid = o.optCleanString("toBssid"),
+                            fromBand = o.optCleanString("fromBand"),
+                            toBand = o.optCleanString("toBand"),
+                            fromChannel = o.optInt("fromChannel", 0),
+                            toChannel = o.optInt("toChannel", 0),
+                            fromRssiDbm = o.optInt("fromRssiDbm", -100),
+                            toRssiDbm = o.optInt("toRssiDbm", -100),
+                            note = o.optCleanString("note"),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun appendRoamingEvent(event: RoamingEvent): List<RoamingEvent> {
+        val updated = (listOf(event) + loadRoamingLog()).take(MAX_ROAMING_EVENTS)
+        val arr = JSONArray()
+        for (e in updated) {
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("timestampMs", e.timestampMs)
+                    .put("ssid", e.ssid)
+                    .put("fromBssid", e.fromBssid)
+                    .put("toBssid", e.toBssid)
+                    .put("fromBand", e.fromBand)
+                    .put("toBand", e.toBand)
+                    .put("fromChannel", e.fromChannel)
+                    .put("toChannel", e.toChannel)
+                    .put("fromRssiDbm", e.fromRssiDbm)
+                    .put("toRssiDbm", e.toRssiDbm)
+                    .put("note", e.note),
+            )
+        }
+        AtomicFileStore.writeUtf8(roamingFile, arr.toString())
+        return updated
+    }
+
+    fun clearRoamingLog() {
+        AtomicFileStore.overwriteAndDelete(roamingFile)
+    }
+
+    fun loadChannelSnapshots(): List<ChannelSnapshot> {
+        if (!snapshotsFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(AtomicFileStore.readUtf8Bounded(snapshotsFile, 256L * 1024L))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val bandKey = o.optString("band", "2.4")
+                    val band = Band.entries.firstOrNull { it.key == bandKey } ?: Band.GHZ_2_4
+                    val curCh = if (o.isNull("currentChannel")) null else o.optInt("currentChannel", 0)
+                    add(
+                        ChannelSnapshot(
+                            id = o.optCleanString("id"),
+                            timestampMs = o.optLong("timestampMs", 0L),
+                            band = band,
+                            apCount = o.optInt("apCount", 0),
+                            bestChannel = o.optInt("bestChannel", 0),
+                            bestScore = o.optInt("bestScore", 0),
+                            coChannelAtCurrent = o.optInt("coChannelAtCurrent", 0),
+                            currentChannel = curCh,
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun appendChannelSnapshot(snapshot: ChannelSnapshot): List<ChannelSnapshot> {
+        val updated = (listOf(snapshot) + loadChannelSnapshots()).take(MAX_CHANNEL_SNAPSHOTS)
+        val arr = JSONArray()
+        for (s in updated) {
+            arr.put(
+                JSONObject()
+                    .put("id", s.id)
+                    .put("timestampMs", s.timestampMs)
+                    .put("band", s.band.key)
+                    .put("apCount", s.apCount)
+                    .put("bestChannel", s.bestChannel)
+                    .put("bestScore", s.bestScore)
+                    .put("coChannelAtCurrent", s.coChannelAtCurrent)
+                    .put("currentChannel", s.currentChannel ?: JSONObject.NULL),
+            )
+        }
+        AtomicFileStore.writeUtf8(snapshotsFile, arr.toString())
+        return updated
+    }
+
+    fun clearChannelSnapshots() {
+        AtomicFileStore.overwriteAndDelete(snapshotsFile)
     }
 }

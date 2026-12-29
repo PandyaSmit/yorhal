@@ -1,5 +1,8 @@
 package io.github.pandyasmit.yorhal.siqor.ui
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +37,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.pandyasmit.yorhal.core.design.components.TacticalButton
 import io.github.pandyasmit.yorhal.core.design.components.TacticalCard
 import io.github.pandyasmit.yorhal.core.design.components.TacticalChip
@@ -47,11 +54,27 @@ import io.github.pandyasmit.yorhal.siqor.model.SiqorPrefs
 fun SettingsScreen(
     prefs: SiqorPrefs,
     onUpdatePrefs: ((SiqorPrefs) -> SiqorPrefs) -> Unit,
+    onExportReport: () -> String,
     onClearHistory: () -> Unit,
+    onToast: (String) -> Unit,
 ) {
     val t = LocalYorhalTactical.current
     val context = LocalContext.current
     var showAbout by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
+
+    val reportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(onExportReport().toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess { onToast("Diagnostics report saved.") }
+                .onFailure { onToast("Could not save report.") }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -177,17 +200,45 @@ fun SettingsScreen(
             }
         }
 
-        // Data & About
+        // Diagnostics Report, Data & About
         TacticalSectionHeader("Data & Info")
         TacticalCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TacticalButton(
-                    text = "About & Permissions",
-                    leadingIcon = Icons.Outlined.Info,
-                    tone = TacticalTone.PRIMARY,
-                    onClick = { showAbout = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TacticalButton(
+                        text = "Export Report",
+                        leadingIcon = Icons.Outlined.Download,
+                        onClick = { reportLauncher.launch("siqor-diagnostics.txt") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TacticalButton(
+                        text = "Share",
+                        leadingIcon = Icons.Outlined.Share,
+                        onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Siqor Diagnostics Report")
+                                putExtra(Intent.EXTRA_TEXT, onExportReport())
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics report")) }
+                        },
+                        modifier = Modifier.weight(0.65f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TacticalButton(
+                        text = "About & Info",
+                        leadingIcon = Icons.Outlined.Info,
+                        tone = TacticalTone.PRIMARY,
+                        onClick = { showAbout = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TacticalButton(
+                        text = "What's New",
+                        onClick = { showNotes = true },
+                        modifier = Modifier.weight(0.85f),
+                    )
+                }
                 TacticalButton(
                     text = "Clear Hotspot Session History",
                     tone = TacticalTone.ERR,
@@ -201,6 +252,54 @@ fun SettingsScreen(
 
     if (showAbout) {
         AboutPermissionsDialog(onDismiss = { showAbout = false })
+    }
+    if (showNotes) {
+        ReleaseNotesDialog(onDismiss = { showNotes = false })
+    }
+}
+
+@Composable
+private fun ReleaseNotesDialog(onDismiss: () -> Unit) {
+    val t = LocalYorhalTactical.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        TacticalCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            borderColor = t.accentBorder,
+            contentPadding = 16.dp,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("WHAT'S NEW · SIQOR", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
+                Text("v0.3.0 — Phase 3", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text(
+                    "• Speed Test kept handy: 1-tap header icon, HOME card with live Mbps, and default tab inside NET.\n" +
+                        "• Traceroute hops inside NET → PING.\n" +
+                        "• BSSID Roaming Log & manual Channel Snapshots inside SCAN.\n" +
+                        "• Hotspot session tags (Office/Travel/Backup/Gaming) with peak temp & min battery tracking.\n" +
+                        "• Compact Tactical home-screen widget with 1-tap SPEED button.\n" +
+                        "• Exportable plain-text Diagnostics Report.",
+                    fontSize = 11.5.sp,
+                    color = t.textMuted,
+                    lineHeight = 16.sp,
+                )
+                Text("v0.2.0 — Phase 2", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text(
+                    "• NET tab: LAN scanner + TCP port probe, Ping/Jitter sparkline, HTTPS Speed Test, raw UDP DNS lookup, and Wake-on-LAN.\n" +
+                        "• Live hotspot Tx/Rx throughput sparkline.",
+                    fontSize = 11.5.sp,
+                    color = t.textMuted,
+                    lineHeight = 16.sp,
+                )
+                Text("v0.1.0 — Phase 1", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text(
+                    "• Wi-Fi Health Score, 2.4/5/6 GHz overlap graph, best-channel recommender, IE decoder, 150+ OUI vendor lookup, QR encoder, and Hotspot Watchdog + Local-Only Hotspot.",
+                    fontSize = 11.5.sp,
+                    color = t.textMuted,
+                    lineHeight = 16.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                TacticalButton("Close", tone = TacticalTone.PRIMARY, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 

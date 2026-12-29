@@ -1,9 +1,9 @@
 package io.github.pandyasmit.yorhal.siqor.model
 
 enum class NetTool(val label: String) {
+    SPEED("SPEED"),
     LAN("LAN"),
     PING("PING"),
-    SPEED("SPEED"),
     DNS("DNS"),
     WOL("WOL"),
 }
