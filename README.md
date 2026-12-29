@@ -13,7 +13,8 @@ yorhal/
 │   ├── crypto-android/    # Android Keystore + Class 3 BiometricPrompt wrapper
 │   ├── storage/           # Atomic file storage, bounded prefs, monotonic lockout tracker
 │   └── design/            # Shared Yorhal Tactical UI v2 theme, motion, and components
-├── docs/                  # Format specs, branching guide, ADRs
+├── docs/                  # Format specs, branching guide, ADRs, TODOs
+├── site/                  # Static GitHub Pages site (all 8 Yorhal themes)
 └── gradle/                # Single version catalog (libs.versions.toml) + wrapper
 ```
 
@@ -29,6 +30,8 @@ An offline vault for cards, logins (with live 2FA codes), PINs, keys, and notes.
 - **Everyday hardening:** `FLAG_SECURE` screenshot blocking, clipboard auto-clear timer, auto-lock timeout, and dirty-edit swipe guard in the editor.
 
 See [SECURITY.md](SECURITY.md) for the security model and known limitations.
+
+**Latest Release:** [`qylak-v1.1.3`](https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3) — Signing cert SHA-256: `8b89c3aa2c0aa34c048beaf23f156526ca3f9893ccf8e4821a15289b180236fa`.
 
 ## Build & Test
 
@@ -47,11 +50,15 @@ Verify Qylak permissions on the built APK:
 aapt2 dump permissions apps/qylak/build/outputs/apk/release/qylak-release.apk
 ```
 
+## GitHub Pages
+
+The static website in [`site/`](site/) deploys via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) to `https://pandyasmit.github.io/yorhal/` once the repository is public and **Settings → Pages → Source** is set to **GitHub Actions**.
+
 ## Branching & Documentation
 
 - Active work lives on **`development`** (via short-lived `feat/*` and `fix/*` branches).
 - **`main`** only receives milestone promotions.
-- See [docs/branching-and-releases.md](docs/branching-and-releases.md), [docs/envelope-format.md](docs/envelope-format.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [CHANGELOG.md](CHANGELOG.md).
+- See [docs/branching-and-releases.md](docs/branching-and-releases.md), [docs/envelope-format.md](docs/envelope-format.md), [docs/todo.md](docs/todo.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en" data-theme="mono" data-corner="chamfer">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yorhal — Private, Offline Android Utilities</title>
+  <meta name="description" content="Yorhal is a collection of fast, private, offline-first Android apps built for everyday control. Featuring Qylak, an encrypted vault for cards, logins, PINs, keys, and notes.">
+  <meta name="theme-color" content="#000000">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" aria-label="Yorhal home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+          </svg>
+        </span>
+        <span class="brand-text">YORHAL</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="#apps">Apps</a>
+        <a href="#qylak">Qylak</a>
+        <a href="#themes">Themes</a>
+        <a href="#verify">Verify</a>
+      </nav>
+
+      <a class="btn btn-primary btn-sm" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3" target="_blank" rel="noopener noreferrer">
+        Download v1.1.3
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">ANDROID UTILITY SUITE</p>
+          <h1>Private tools that stay on your phone.</h1>
+          <p class="lead">
+            Yorhal is a growing set of focused, offline-first Android apps. No accounts, no cloud lock-in, no trackers — just clean utilities that respect your device and share one cohesive design system.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3" target="_blank" rel="noopener noreferrer">
+              Get Qylak v1.1.3
+            </a>
+            <a class="btn btn-secondary" href="#apps">Explore apps</a>
+          </div>
+          <p class="hero-meta">Android 8.0+ (API 26) &middot; 1.7 MB APK &middot; MIT License</p>
+        </div>
+
+        <div class="hero-preview" aria-label="Interactive Qylak preview card">
+          <div class="card-frame shape-card">
+            <div class="bank-card" id="demo-card">
+              <div class="bank-card-top">
+                <div>
+                  <span class="card-bank">SAMPLE BANK</span>
+                  <strong class="card-name">Everyday Card</strong>
+                </div>
+                <span class="card-status">ACTIVE</span>
+              </div>
+
+              <div class="bank-card-mid">
+                <span class="emv-chip" aria-hidden="true"></span>
+                <button class="reveal-btn" id="toggle-card-btn" type="button" aria-pressed="false">REVEAL</button>
+              </div>
+
+              <div class="card-number mono" id="demo-card-number">••••  ••••  ••••  0366</div>
+
+              <div class="bank-card-bottom">
+                <div>
+                  <span class="card-label">HOLDER</span>
+                  <span class="card-val mono">ALEX CARTER</span>
+                </div>
+                <div>
+                  <span class="card-label">EXP</span>
+                  <span class="card-val mono">08/29</span>
+                </div>
+                <span class="card-net mono">VISA</span>
+              </div>
+            </div>
+
+            <div class="card-footer-actions">
+              <button class="footer-cell" id="toggle-cvv-btn" type="button">
+                <span class="cell-label">CVV</span>
+                <span class="cell-val mono" id="demo-cvv">•••</span>
+              </button>
+              <button class="footer-cell" id="toggle-pin-btn" type="button">
+                <span class="cell-label">CARD PIN</span>
+                <span class="cell-val mono" id="demo-pin">••••</span>
+              </button>
+              <button class="footer-cell" id="copy-demo-btn" type="button">
+                <span class="cell-label">DEMO</span>
+                <span class="cell-val mono accent" id="demo-copy-label">COPY</span>
+              </button>
+            </div>
+          </div>
+          <p class="preview-caption">Interactive preview with sample data &middot; Try switching themes below</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Apps Directory -->
+    <section class="section" id="apps">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">APPLICATIONS</p>
+            <h2>Built from one shared foundation</h2>
+          </div>
+          <p class="section-note">One monorepo, independent versions, shared themes and core libraries.</p>
+        </div>
+
+        <div class="apps-grid">
+          <article class="surface shape-card app-card app-card-featured">
+            <div class="app-card-top">
+              <div class="app-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+                </svg>
+              </div>
+              <span class="badge badge-ok">LIVE &middot; v1.1.3</span>
+            </div>
+            <h3>Qylak</h3>
+            <p>Offline vault for payment cards, logins with live 2FA codes, PINs, keys, and private notes — locked on your device with biometric support.</p>
+            <ul class="clean-list">
+              <li>Card previews with quick reveal &amp; copy</li>
+              <li>Built-in password generator &amp; live 2FA codes</li>
+              <li>Encrypted <code>.qylak.json</code> backups, Bitwarden &amp; CSV import</li>
+              <li>8 themes, corner styles, and Compact or Grid home layout</li>
+            </ul>
+            <div class="app-card-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.3" target="_blank" rel="noopener noreferrer">Release APK</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/PandyaSmit/yorhal/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+            </div>
+          </article>
+
+          <article class="surface shape-card app-card">
+            <div class="app-card-top">
+              <div class="app-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2"/>
+                  <path d="M2 10h20"/>
+                </svg>
+              </div>
+              <span class="badge">PLANNED</span>
+            </div>
+            <h3>SMS Expense Tracker</h3>
+            <p>Automatic local expense tracking parsed directly from bank and card SMS alerts — no cloud banking logins or third-party sync.</p>
+            <span class="status-note">Upcoming in <code>apps/</code></span>
+          </article>
+
+          <article class="surface shape-card app-card">
+            <div class="app-card-top">
+              <div class="app-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </div>
+              <span class="badge">PLANNED</span>
+            </div>
+            <h3>Download Manager</h3>
+            <p>A fast, focused download queue manager with pause/resume control, clean file organization, and zero background clutter.</p>
+            <span class="status-note">Upcoming in <code>apps/</code></span>
+          </article>
+
+          <article class="surface shape-card app-card">
+            <div class="app-card-top">
+              <div class="app-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                  <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                  <circle cx="12" cy="20" r="1" fill="currentColor"/>
+                </svg>
+              </div>
+              <span class="badge">PLANNED</span>
+            </div>
+            <h3>Wi-Fi Scanner</h3>
+            <p>Lightweight signal strength, channel overlap, and network diagnostics designed for quick troubleshooting on the go.</p>
+            <span class="status-note">Upcoming in <code>apps/</code></span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Qylak Highlights -->
+    <section class="section section-alt" id="qylak">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">FEATURED &middot; QYLAK</p>
+            <h2>Designed for speed and calm control</h2>
+          </div>
+          <p class="section-note">Everyday screens stay simple; technical details stay one tap away.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="surface shape-card feature-card">
+            <h3>Offline by design</h3>
+            <p>Your vault never connects to the internet. Backups save directly to a file you control — nothing is uploaded anywhere.</p>
+          </div>
+          <div class="surface shape-card feature-card">
+            <h3>Smooth daily unlock</h3>
+            <p>Unlock with fingerprint or face, keep an optional 6-digit quick PIN for sensitive fields, or enable direct copy while already unlocked.</p>
+          </div>
+          <div class="surface shape-card feature-card">
+            <h3>Built to prevent accidents</h3>
+            <p>Swipe-down guard protects unsaved edits, clipboard auto-clears on a timer, and screenshots stay blocked by default.</p>
+          </div>
+          <div class="surface shape-card feature-card">
+            <h3>Easy migrations</h3>
+            <p>Move in or out cleanly with encrypted <code>.qylak.json</code> backups, Bitwarden JSON, and Chrome/Edge/Brave password CSV.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Theme Playground -->
+    <section class="section" id="themes">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">DESIGN SYSTEM</p>
+            <h2>Try all 8 Yorhal themes live</h2>
+          </div>
+          <p class="section-note">Every app in the suite uses these exact colors, corner styles, and contrast ratios.</p>
+        </div>
+
+        <div class="surface shape-card theme-panel">
+          <div class="control-group">
+            <span class="control-label">COLOR THEME</span>
+            <div class="theme-grid" role="group" aria-label="Choose color theme">
+              <button class="theme-btn active" type="button" data-set-theme="mono">
+                <span class="swatch" style="background:#ffffff"></span>
+                <span>MONO</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="cyan">
+                <span class="swatch" style="background:#00e5ff"></span>
+                <span>CYAN</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="amber">
+                <span class="swatch" style="background:#ffb000"></span>
+                <span>AMBER</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="mint">
+                <span class="swatch" style="background:#00ff9c"></span>
+                <span>MINT</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="light">
+                <span class="swatch" style="background:#f5f6f8"></span>
+                <span>LIGHT</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="ocean">
+                <span class="swatch" style="background:#7cd4ec"></span>
+                <span>OCEAN</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="stone">
+                <span class="swatch" style="background:#80572c"></span>
+                <span>LUX</span>
+              </button>
+              <button class="theme-btn" type="button" data-set-theme="terracotta">
+                <span class="swatch" style="background:#ffb59b"></span>
+                <span>TERRA</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <span class="control-label">CORNER STYLE</span>
+              <div class="segment-group" role="group" aria-label="Choose corner style">
+                <button class="seg-btn active" type="button" data-set-corner="chamfer">CHAMFER</button>
+                <button class="seg-btn" type="button" data-set-corner="crisp">SHARP</button>
+                <button class="seg-btn" type="button" data-set-corner="tech">ROUNDED</button>
+              </div>
+            </div>
+            <p class="theme-active-note">Active: <strong class="mono" id="active-theme-label">B&amp;W MONO &middot; CHAMFER</strong></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verify & Security Details -->
+    <section class="section section-alt" id="verify">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">TRUST &amp; VERIFICATION</p>
+            <h2>Verify every download</h2>
+          </div>
+          <p class="section-note">Release builds are signed in CI with a dedicated release key and published with SHA-256 checksums.</p>
+        </div>
+
+        <div class="verify-grid">
+          <div class="surface shape-card verify-card">
+            <div class="verify-row-head">
+              <span class="control-label">QYLAK v1.1.3 APK SHA-256</span>
+              <button class="copy-mini" type="button" data-copy="b2dc5e186e8d558e69f2315fbfb52343ea7c6ea2392c780bccd80327ba0b879a">COPY</button>
+            </div>
+            <code class="hash-box mono">b2dc5e186e8d558e69f2315fbfb52343ea7c6ea2392c780bccd80327ba0b879a</code>
+          </div>
+
+          <div class="surface shape-card verify-card">
+            <div class="verify-row-head">
+              <span class="control-label">SIGNING CERTIFICATE SHA-256</span>
+              <button class="copy-mini" type="button" data-copy="8b89c3aa2c0aa34c048beaf23f156526ca3f9893ccf8e4821a15289b180236fa">COPY</button>
+            </div>
+            <code class="hash-box mono">8b89c3aa2c0aa34c048beaf23f156526ca3f9893ccf8e4821a15289b180236fa</code>
+          </div>
+        </div>
+
+        <details class="surface shape-card tech-details">
+          <summary>Technical details &amp; permissions</summary>
+          <div class="tech-body">
+            <div>
+              <h4>Encryption &amp; Storage</h4>
+              <p>Argon2id key derivation paired with AES-256-GCM authenticated encryption and a random per-vault Data Encryption Key. Biometrics bind to Android Keystore (StrongBox / TEE). Atomic file writes protect against partial saves.</p>
+            </div>
+            <div>
+              <h4>Exact APK Permission Allowlist</h4>
+              <p>Checked automatically in CI on every push and release: <code>USE_BIOMETRIC</code>, <code>USE_FINGERPRINT</code>, <code>HIDE_OVERLAY_WINDOWS</code>, and AndroidX's non-exported dynamic receiver permission. <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, and <code>CAMERA</code> are excluded.</p>
+            </div>
+            <div>
+              <h4>Good to know</h4>
+              <p>Qylak has not undergone a third-party security audit, and there is no cloud recovery if you lose your master passphrase and backups. Always keep an encrypted <code>.qylak.json</code> copy somewhere safe.</p>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong class="mono">YORHAL</strong>
+        <span class="footer-sep">&middot;</span>
+        <span>Private Android utilities by PandyaSmit</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/PandyaSmit/yorhal" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/PandyaSmit/yorhal/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/PandyaSmit/yorhal/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/PandyaSmit/yorhal/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
