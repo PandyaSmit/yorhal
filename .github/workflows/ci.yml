@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   changes:
@@ -15,6 +16,7 @@ jobs:
     outputs:
       core: ${{ steps.filter.outputs.core }}
       qylak: ${{ steps.filter.outputs.qylak }}
+      siqor: ${{ steps.filter.outputs.siqor }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -30,6 +32,8 @@ jobs:
               - '.github/workflows/ci.yml'
             qylak:
               - 'apps/qylak/**'
+            siqor:
+              - 'apps/siqor/**'
 
   core-verify:
     needs: changes
@@ -70,6 +74,42 @@ jobs:
           echo "$PERMS"
           ACTUAL=$(echo "$PERMS" | sed -n "s/^uses-permission: name='\(.*\)'$/\1/p" | sort -u)
           ALLOWED=$'android.permission.HIDE_OVERLAY_WINDOWS\nandroid.permission.USE_BIOMETRIC\nandroid.permission.USE_FINGERPRINT\nio.github.pandyasmit.yorhal.qylak.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+          if [ "$ACTUAL" != "$ALLOWED" ]; then
+            echo "Unexpected permissions detected!"
+            echo "Actual:"
+            echo "$ACTUAL"
+            echo "Allowed:"
+            echo "$ALLOWED"
+            exit 1
+          fi
+
+  siqor-verify:
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.siqor == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Siqor unit tests
+        run: ./gradlew :apps:siqor:testDebugUnitTest --no-daemon --console=plain
+      - name: Build Siqor release APK
+        run: ./gradlew :apps:siqor:assembleRelease --no-daemon --console=plain
+      - name: Verify Siqor permission allowlist
+        run: |
+          set -euo pipefail
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)
+          PERMS=$("$AAPT2" dump permissions apps/siqor/build/outputs/apk/release/siqor-release.apk)
+          echo "$PERMS"
+          ACTUAL=$(echo "$PERMS" | sed -n "s/^uses-permission: name='\([^']*\)'.*$/\1/p" | sort -u)
+          if ! echo "$PERMS" | grep -q "android.permission.NEARBY_WIFI_DEVICES' usesPermissionFlags='neverForLocation'"; then
+            echo "Expected NEARBY_WIFI_DEVICES to retain neverForLocation flag!"
+            exit 1
+          fi
+          ALLOWED=$'android.permission.ACCESS_COARSE_LOCATION\nandroid.permission.ACCESS_FINE_LOCATION\nandroid.permission.ACCESS_NETWORK_STATE\nandroid.permission.ACCESS_WIFI_STATE\nandroid.permission.CHANGE_WIFI_MULTICAST_STATE\nandroid.permission.CHANGE_WIFI_STATE\nandroid.permission.FOREGROUND_SERVICE\nandroid.permission.FOREGROUND_SERVICE_SPECIAL_USE\nandroid.permission.INTERNET\nandroid.permission.NEARBY_WIFI_DEVICES\nandroid.permission.POST_NOTIFICATIONS\nandroid.permission.VIBRATE\nio.github.pandyasmit.yorhal.siqor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
           if [ "$ACTUAL" != "$ALLOWED" ]; then
             echo "Unexpected permissions detected!"
             echo "Actual:"

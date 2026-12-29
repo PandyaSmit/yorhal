@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer radar ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z"
+        android:strokeWidth="2.8"
+        android:strokeColor="#FFFFFF" />
+    <!-- Middle signal ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,37.5 A16.5,16.5 0 1,1 53.99,37.5 Z"
+        android:strokeWidth="2.6"
+        android:strokeAlpha="0.82"
+        android:strokeColor="#FFFFFF" />
+    <!-- Tactical sweep beam from center to NE rim -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,54 L72.4,35.6"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="square"
+        android:strokeColor="#FFFFFF" />
+    <!-- Cardinal reticle ticks -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,22 L54,26 M54,82 L54,86 M22,54 L26,54 M82,54 L86,54"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="square"
+        android:strokeColor="#FFFFFF" />
+    <!-- Center radar ping dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,48.5 A5.5,5.5 0 1,1 53.99,48.5 Z" />
+    <!-- Target ping marker on NE sweep -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M65.6,39.2 A3.2,3.2 0 1,1 65.59,39.2 Z" />
+</vector>
