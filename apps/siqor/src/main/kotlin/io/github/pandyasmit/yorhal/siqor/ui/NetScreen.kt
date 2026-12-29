@@ -90,6 +90,8 @@ fun NetScreen(
     onAddWol: (String, String, String, Int) -> Unit,
     onDeleteWol: (String) -> Unit,
     onSendWol: (WolDevice) -> Unit,
+    onSaveDeviceLabel: (String, String, String, io.github.pandyasmit.yorhal.siqor.model.DeviceTrust) -> Unit,
+    onDeleteDeviceLabel: (String) -> Unit,
     onToast: (String) -> Unit,
 ) {
     Column(
@@ -124,12 +126,44 @@ fun NetScreen(
     }
 
     state.selectedLanHost?.let { host ->
-        LanHostDetailDialog(
-            host = host,
-            state = state,
+        val scope = if (state.connected.isConnected) state.connected.ssid.ifBlank { "wifi" } else "hotspot"
+        val label = state.savedDeviceLabels.firstOrNull { it.key == "$scope|${host.ip}" }
+        val isHotspotOnly = !state.connected.isConnected && state.hotspot.isActive
+        DeviceManageDialog(
+            ip = host.ip,
+            detectedName = host.hostName,
+            scope = scope,
+            existingLabel = label,
+            isHotspotMode = isHotspotOnly,
+            gatewayIp = state.connected.gateway,
+            serviceHint = host.serviceHint,
+            latencyMs = host.latencyMs,
+            onSaveLabel = onSaveDeviceLabel,
+            onDeleteLabel = onDeleteDeviceLabel,
             onDismiss = { onSelectHost(null) },
-            onPing = { onPingHost(host.ip) },
             onToast = onToast,
+            extraContent = {
+                val t = LocalYorhalTactical.current
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("TCP PORT PROBE", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = t.textDim, letterSpacing = 0.8.sp)
+                    if (host.isSelf) {
+                        Text("Skipped for local device.", fontSize = 11.5.sp, color = t.textDim)
+                    } else if (state.isProbingPorts) {
+                        Text("Probing common service ports...", fontSize = 11.5.sp, color = t.textMuted)
+                    } else {
+                        val open = state.portProbeResults.filter { it.isOpen }
+                        if (open.isEmpty()) {
+                            Text("No common ports open.", fontSize = 11.sp, color = t.textDim)
+                        } else {
+                            open.forEach { pr ->
+                                KeyValueRow("${pr.port} (${pr.service})", "OPEN · ${pr.latencyMs ?: 1}ms", valueColor = t.ok)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    TacticalButton("Ping Host", leadingIcon = Icons.Outlined.NetworkPing, onClick = { onPingHost(host.ip) }, modifier = Modifier.fillMaxWidth())
+                }
+            },
         )
     }
 }
@@ -141,6 +175,7 @@ private fun LanScannerSection(
     onSelectHost: (LanHost?) -> Unit,
 ) {
     val t = LocalYorhalTactical.current
+    val scope = if (state.connected.isConnected) state.connected.ssid.ifBlank { "wifi" } else "hotspot"
     val subnetLabel = when {
         state.connected.isConnected && state.connected.ipv4 != "—" ->
             "${NetDiagnostics.scanPrefixBase(state.connected.ipv4) ?: state.connected.ipv4}.0/24"
@@ -148,7 +183,7 @@ private fun LanScannerSection(
         else -> "No active subnet"
     }
 
-    TacticalSectionHeader("Subnet Scanner", subnetLabel)
+    TacticalSectionHeader("Device Scanner", subnetLabel)
     TacticalCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -161,7 +196,7 @@ private fun LanScannerSection(
                     style = MaterialTheme.typography.titleMedium,
                     color = t.text,
                 )
-                Text("ICMP + TCP service ports + mDNS", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = t.textDim)
+                Text("Tap any device to label, trust, or block", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = t.textDim)
             }
             TacticalButton(
                 text = if (state.isScanningLan) "Scanning" else "Scan LAN",
@@ -175,6 +210,24 @@ private fun LanScannerSection(
             Spacer(Modifier.height(8.dp))
             TacticalSegmentBar(activeCount = (state.lanScanProgress * 15).toInt().coerceIn(1, 15), tone = TacticalTone.INFO)
         }
+        if (state.lanHosts.isNotEmpty()) {
+            val trustedCount = state.lanHosts.count { h ->
+                state.savedDeviceLabels.any { it.key == "$scope|${h.ip}" && it.trust == io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.TRUSTED }
+            }
+            val watchCount = state.lanHosts.count { h ->
+                state.savedDeviceLabels.any { it.key == "$scope|${h.ip}" && it.trust == io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.WATCH }
+            }
+            val newCount = state.lanHosts.count { h ->
+                !h.isSelf && !h.isGateway && state.savedDeviceLabels.none { it.key == "$scope|${h.ip}" }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "$trustedCount trusted · $newCount new · $watchCount watch",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                color = if (watchCount > 0) t.err else t.textMuted,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             "Android 10+ hides the ARP table from non-root apps, so MAC addresses aren't exposed and silent devices may not reply.",
@@ -187,8 +240,14 @@ private fun LanScannerSection(
     if (state.lanHosts.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             state.lanHosts.forEach { host ->
+                val saved = state.savedDeviceLabels.firstOrNull { it.key == "$scope|${host.ip}" }
+                val displayName = saved?.nickname?.ifBlank { host.hostName } ?: host.hostName
                 TacticalCard(
-                    borderColor = if (host.isGateway) t.accentBorder else t.border,
+                    borderColor = when {
+                        saved?.trust == io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.WATCH -> t.err
+                        host.isGateway -> t.accentBorder
+                        else -> t.border
+                    },
                     onClick = { onSelectHost(host) },
                     contentPadding = 10.dp,
                 ) {
@@ -199,11 +258,24 @@ private fun LanScannerSection(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(host.hostName, style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(displayName, style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (host.isGateway) TacticalBadge("GW", TacticalTone.PRIMARY)
                                 if (host.isSelf) TacticalBadge("YOU", TacticalTone.INFO)
+                                when (saved?.trust) {
+                                    io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.TRUSTED -> TacticalBadge("TRUSTED", TacticalTone.OK)
+                                    io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.WATCH -> TacticalBadge("WATCH", TacticalTone.ERR)
+                                    else -> if (!host.isSelf && !host.isGateway) TacticalBadge("NEW", TacticalTone.WARN)
+                                }
                             }
-                            Text(host.ip, fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, color = t.textDim)
+                            Text(
+                                buildString {
+                                    append(host.ip)
+                                    if (!saved?.nickname.isNullOrBlank() && host.hostName != "LAN Host") append(" · ${host.hostName}")
+                                },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = t.textDim,
+                            )
                             if (host.openPorts.isNotEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -218,65 +290,6 @@ private fun LanScannerSection(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LanHostDetailDialog(
-    host: LanHost,
-    state: SiqorUiState,
-    onDismiss: () -> Unit,
-    onPing: () -> Unit,
-    onToast: (String) -> Unit,
-) {
-    val t = LocalYorhalTactical.current
-    val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        TacticalCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            borderColor = t.accentBorder,
-            contentPadding = 16.dp,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(host.hostName, style = MaterialTheme.typography.titleLarge, color = t.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Outlined.Close, "Close", tint = t.textMuted, modifier = Modifier.size(20.dp).clickable { onDismiss() })
-            }
-            Spacer(Modifier.height(6.dp))
-            KeyValueRow("IPv4", host.ip)
-            host.latencyMs?.let { KeyValueRow("Latency", "$it ms") }
-            if (host.serviceHint.isNotBlank()) KeyValueRow("mDNS", host.serviceHint)
-            Spacer(Modifier.height(8.dp))
-            Text("TCP PORT PROBE", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = t.textDim, letterSpacing = 0.8.sp)
-            Spacer(Modifier.height(4.dp))
-            if (host.isSelf) {
-                Text("Skipped for local device.", fontSize = 11.5.sp, color = t.textDim)
-            } else if (state.isProbingPorts) {
-                Text("Probing common service ports...", fontSize = 11.5.sp, color = t.textMuted)
-            } else {
-                val open = state.portProbeResults.filter { it.isOpen }
-                if (open.isEmpty()) {
-                    Text("No common ports open (22, 53, 80, 443, 445, 554, 631, 3389, 8080, 62078).", fontSize = 11.sp, color = t.textDim)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        open.forEach { pr ->
-                            KeyValueRow("${pr.port} (${pr.service})", "OPEN · ${pr.latencyMs ?: 1}ms", valueColor = t.ok)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TacticalButton("Copy IP", leadingIcon = Icons.Outlined.ContentCopy, onClick = {
-                    SystemShortcuts.copyPlain(context, "IP", host.ip)
-                    onToast("IP copied.")
-                }, modifier = Modifier.weight(1f))
-                TacticalButton("Ping", leadingIcon = Icons.Outlined.NetworkPing, tone = TacticalTone.PRIMARY, onClick = onPing, modifier = Modifier.weight(0.8f))
             }
         }
     }

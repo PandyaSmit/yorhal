@@ -11,8 +11,10 @@ import io.github.pandyasmit.yorhal.core.storage.JsonPrefsStore
 import io.github.pandyasmit.yorhal.core.storage.optCleanString
 import io.github.pandyasmit.yorhal.siqor.model.Band
 import io.github.pandyasmit.yorhal.siqor.model.ChannelSnapshot
+import io.github.pandyasmit.yorhal.siqor.model.DeviceTrust
 import io.github.pandyasmit.yorhal.siqor.model.HotspotSession
 import io.github.pandyasmit.yorhal.siqor.model.RoamingEvent
+import io.github.pandyasmit.yorhal.siqor.model.SavedDeviceLabel
 import io.github.pandyasmit.yorhal.siqor.model.SavedHotspotProfile
 import io.github.pandyasmit.yorhal.siqor.model.SavedWifiCredential
 import io.github.pandyasmit.yorhal.siqor.model.SecurityType
@@ -47,6 +49,7 @@ class SiqorRepository(context: Context) {
     private val roamingFile = File(dir, "roaming_log.json")
     private val snapshotsFile = File(dir, "channel_snapshots.json")
     private val wifiPasswordsFile = File(dir, "wifi_passwords.json")
+    private val deviceLabelsFile = File(dir, "device_labels.json")
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -524,5 +527,70 @@ class SiqorRepository(context: Context) {
             arr.put(o)
         }
         AtomicFileStore.writeUtf8(wifiPasswordsFile, arr.toString())
+    }
+
+    fun loadDeviceLabels(): List<SavedDeviceLabel> {
+        if (!deviceLabelsFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(AtomicFileStore.readUtf8Bounded(deviceLabelsFile, 256L * 1024L))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val key = o.optCleanString("key")
+                    if (key.isBlank()) continue
+                    val trustRaw = o.optString("trust", DeviceTrust.UNKNOWN.name)
+                    val trust = DeviceTrust.entries.firstOrNull { it.name == trustRaw } ?: DeviceTrust.UNKNOWN
+                    add(
+                        SavedDeviceLabel(
+                            key = key,
+                            ip = o.optCleanString("ip"),
+                            scope = o.optCleanString("scope"),
+                            nickname = o.optCleanString("nickname"),
+                            trust = trust,
+                            lastSeenMs = o.optLong("lastSeenMs", 0L),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveDeviceLabel(scope: String, ip: String, nickname: String, trust: DeviceTrust): List<SavedDeviceLabel> {
+        val cleanScope = scope.trim().ifBlank { "default" }
+        val key = "$cleanScope|$ip"
+        val existing = loadDeviceLabels().filterNot { it.key == key }
+        val item = SavedDeviceLabel(
+            key = key,
+            ip = ip,
+            scope = cleanScope,
+            nickname = nickname.trim(),
+            trust = trust,
+            lastSeenMs = System.currentTimeMillis(),
+        )
+        val updated = (listOf(item) + existing).take(200)
+        persistDeviceLabels(updated)
+        return updated
+    }
+
+    fun deleteDeviceLabel(key: String): List<SavedDeviceLabel> {
+        val updated = loadDeviceLabels().filterNot { it.key == key }
+        persistDeviceLabels(updated)
+        return updated
+    }
+
+    private fun persistDeviceLabels(list: List<SavedDeviceLabel>) {
+        val arr = JSONArray()
+        for (item in list) {
+            arr.put(
+                JSONObject()
+                    .put("key", item.key)
+                    .put("ip", item.ip)
+                    .put("scope", item.scope)
+                    .put("nickname", item.nickname)
+                    .put("trust", item.trust.name)
+                    .put("lastSeenMs", item.lastSeenMs),
+            )
+        }
+        AtomicFileStore.writeUtf8(deviceLabelsFile, arr.toString())
     }
 }

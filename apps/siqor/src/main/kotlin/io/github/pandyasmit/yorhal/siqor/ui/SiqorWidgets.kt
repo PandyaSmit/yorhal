@@ -117,6 +117,13 @@ object SystemShortcuts {
         startSafe(context, intent)
     }
 
+    fun openRouterAdmin(context: Context, gatewayIp: String) {
+        val safe = gatewayIp.trim().filter { it.isDigit() || it == '.' }
+        if (safe.isBlank()) return
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://$safe"))
+        startSafe(context, intent)
+    }
+
     fun copySensitive(context: Context, label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText(label, text)
@@ -746,7 +753,7 @@ fun AboutPermissionsDialog(onDismiss: () -> Unit) {
                     Text("ABOUT & PERMISSIONS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
                     Icon(Icons.Outlined.Close, "Close", tint = t.textMuted, modifier = Modifier.size(20.dp).clickable { onDismiss() })
                 }
-                Text("Siqor v0.3.1 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text("Siqor v0.3.2 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
                 Text(
                     "Local-first Wi-Fi analyzer, roaming & traceroute diagnostics, home-screen widget, and dependable hotspot workbench. Zero analytics, zero cloud sync, zero ads. The optional Speed Test contacts speed.cloudflare.com over HTTPS only when you tap Run.",
                     fontSize = 12.sp,
@@ -773,13 +780,166 @@ fun AboutPermissionsDialog(onDismiss: () -> Unit) {
                 Text(
                     "• Wi-Fi scanning is limited to 4 scans per 2 min unless you disable scan throttling in Developer Options.\n" +
                         "• Android 10+ blocks apps from reading /proc/net/arp, so silent hotspot clients that drop probes/mDNS cannot be listed without root.\n" +
-                        "• Stock Android does not let normal apps toggle the system internet hotspot silently — Siqor pairs 1-tap Tethering Settings with the Watchdog and native Local-Only Hotspot.",
+                        "• Stock Android does not let normal apps toggle the system internet hotspot silently or kick another client directly — Siqor pairs 1-tap Router Admin / Tethering Settings with local labels & Watchdog.",
                     fontSize = 11.5.sp,
                     color = t.textMuted,
                     lineHeight = 16.sp,
                 )
                 Spacer(Modifier.height(6.dp))
                 TacticalButton("Close", onClick = onDismiss, tone = TacticalTone.PRIMARY, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+fun DeviceManageDialog(
+    ip: String,
+    detectedName: String,
+    scope: String,
+    existingLabel: io.github.pandyasmit.yorhal.siqor.model.SavedDeviceLabel?,
+    isHotspotMode: Boolean,
+    gatewayIp: String,
+    serviceHint: String = "",
+    latencyMs: Int? = null,
+    onSaveLabel: (String, String, String, io.github.pandyasmit.yorhal.siqor.model.DeviceTrust) -> Unit,
+    onDeleteLabel: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onToast: (String) -> Unit,
+    extraContent: @Composable () -> Unit = {},
+) {
+    val t = LocalYorhalTactical.current
+    val context = LocalContext.current
+    var nickname by remember(existingLabel, detectedName) {
+        mutableStateOf(existingLabel?.nickname ?: "")
+    }
+    var trust by remember(existingLabel) {
+        mutableStateOf(existingLabel?.trust ?: io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.UNKNOWN)
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        TacticalCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            borderColor = t.accentBorder,
+            contentPadding = 16.dp,
+        ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        existingLabel?.nickname?.ifBlank { detectedName } ?: detectedName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = t.text,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(Icons.Outlined.Close, "Close", tint = t.textMuted, modifier = Modifier.size(20.dp).clickable { onDismiss() })
+                }
+                KeyValueRow("IPv4", ip)
+                if (detectedName.isNotBlank()) KeyValueRow("Detected Name", detectedName)
+                if (serviceHint.isNotBlank()) KeyValueRow("mDNS", serviceHint)
+                latencyMs?.let { KeyValueRow("Latency", "$it ms") }
+
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = { nickname = it },
+                    label = { Text("Nickname (e.g. Work Laptop, TV)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.entries.forEach { st ->
+                            val tone = when {
+                                trust != st -> TacticalTone.DEFAULT
+                                st == io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.TRUSTED -> TacticalTone.OK
+                                st == io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.WATCH -> TacticalTone.ERR
+                                else -> TacticalTone.PRIMARY
+                            }
+                            TacticalBadge(
+                                text = st.label,
+                                tone = tone,
+                                modifier = Modifier.clickable { trust = st },
+                            )
+                        }
+                    }
+                    if (existingLabel != null) {
+                        Text(
+                            "CLEAR",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = t.err,
+                            modifier = Modifier.clickable {
+                                onDeleteLabel(existingLabel.key)
+                                nickname = ""
+                                trust = io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.UNKNOWN
+                            },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TacticalButton(
+                        text = "Copy IP",
+                        leadingIcon = Icons.Outlined.ContentCopy,
+                        onClick = {
+                            SystemShortcuts.copyPlain(context, "Device IP", ip)
+                            onToast("IP copied.")
+                        },
+                        modifier = Modifier.weight(0.85f),
+                    )
+                    TacticalButton(
+                        text = "Save Label",
+                        tone = TacticalTone.PRIMARY,
+                        onClick = { onSaveLabel(scope, ip, nickname, trust) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                extraContent()
+
+                // Real OS-supported removal / blocking paths (no fake kick button)
+                if (isHotspotMode) {
+                    TacticalButton(
+                        text = "Open Tethering Settings",
+                        tone = TacticalTone.WARN,
+                        onClick = {
+                            SystemShortcuts.copyPlain(context, "Hotspot Client IP", ip)
+                            onToast("Copied $ip — block or pause device in Settings.")
+                            SystemShortcuts.openTetheringSettings(context)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (gatewayIp.isNotBlank() && gatewayIp != "—") {
+                    TacticalButton(
+                        text = "Block in Router ($gatewayIp)",
+                        tone = TacticalTone.WARN,
+                        onClick = {
+                            SystemShortcuts.copyPlain(context, "LAN Device IP", ip)
+                            onToast("Copied $ip — opening router admin.")
+                            SystemShortcuts.openRouterAdmin(context, gatewayIp)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text(
+                    text = if (isHotspotMode) {
+                        "Android does not let non-root apps kick a single hotspot client directly. Copy the IP and manage/turn off hotspot in Tethering Settings."
+                    } else {
+                        "Only your router can kick or block Wi-Fi devices. Tap above to open the router panel with this IP copied."
+                    },
+                    fontSize = 10.5.sp,
+                    color = t.textDim,
+                    lineHeight = 14.sp,
+                )
             }
         }
     }

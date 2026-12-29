@@ -82,6 +82,8 @@ fun HotspotScreen(
     onClearCredentials: () -> Unit,
     onExportCsv: () -> String,
     onClearSessions: () -> Unit,
+    onSaveDeviceLabel: (String, String, String, io.github.pandyasmit.yorhal.siqor.model.DeviceTrust) -> Unit,
+    onDeleteDeviceLabel: (String) -> Unit,
     onToast: (String) -> Unit,
 ) {
     val t = LocalYorhalTactical.current
@@ -95,6 +97,7 @@ fun HotspotScreen(
     var credSec by remember(state.savedProfile.security) { mutableStateOf(state.savedProfile.security) }
     var showSavedQr by remember { mutableStateOf(false) }
     var showLocalPass by remember { mutableStateOf(false) }
+    var selectedClient by remember { mutableStateOf<io.github.pandyasmit.yorhal.siqor.model.HotspotClient?>(null) }
 
     val csvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -370,13 +373,25 @@ fun HotspotScreen(
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.clients.forEach { c ->
+                        val saved = state.savedDeviceLabels.firstOrNull { it.key == "hotspot|${c.ip}" }
+                        val displayName = saved?.nickname?.ifBlank { c.hostName } ?: c.hostName
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedClient = c }
+                                .padding(vertical = 3.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(c.hostName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.text)
+                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.text)
+                                    when (saved?.trust) {
+                                        io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.TRUSTED -> TacticalBadge("TRUSTED", TacticalTone.OK)
+                                        io.github.pandyasmit.yorhal.siqor.model.DeviceTrust.WATCH -> TacticalBadge("WATCH", TacticalTone.ERR)
+                                        else -> TacticalBadge("NEW", TacticalTone.WARN)
+                                    }
+                                }
                                 Text(
                                     text = buildString {
                                         append(c.ip)
@@ -521,6 +536,24 @@ fun HotspotScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
+    }
+
+    selectedClient?.let { client ->
+        val existing = state.savedDeviceLabels.firstOrNull { it.key == "hotspot|${client.ip}" }
+        DeviceManageDialog(
+            ip = client.ip,
+            detectedName = client.hostName,
+            scope = "hotspot",
+            existingLabel = existing,
+            isHotspotMode = true,
+            gatewayIp = "",
+            serviceHint = client.serviceHint,
+            latencyMs = client.latencyMs,
+            onSaveLabel = onSaveDeviceLabel,
+            onDeleteLabel = onDeleteDeviceLabel,
+            onDismiss = { selectedClient = null },
+            onToast = onToast,
+        )
     }
 }
 

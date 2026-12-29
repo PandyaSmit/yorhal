@@ -20,6 +20,7 @@ import io.github.pandyasmit.yorhal.siqor.model.Band
 import io.github.pandyasmit.yorhal.siqor.model.ChannelOverlapStats
 import io.github.pandyasmit.yorhal.siqor.model.ChannelSnapshot
 import io.github.pandyasmit.yorhal.siqor.model.ConnectedLink
+import io.github.pandyasmit.yorhal.siqor.model.DeviceTrust
 import io.github.pandyasmit.yorhal.siqor.model.DnsQueryResult
 import io.github.pandyasmit.yorhal.siqor.model.DnsRecordType
 import io.github.pandyasmit.yorhal.siqor.model.HealthReport
@@ -93,6 +94,7 @@ data class SiqorUiState(
     val sessions: List<HotspotSession> = emptyList(),
     val savedProfile: SavedHotspotProfile = SavedHotspotProfile(),
     val savedWifiCredentials: List<SavedWifiCredential> = emptyList(),
+    val savedDeviceLabels: List<io.github.pandyasmit.yorhal.siqor.model.SavedDeviceLabel> = emptyList(),
     val revealedHotspotPassword: String = "",
     // NET tools (Phase 2 & 3)
     val lanHosts: List<LanHost> = emptyList(),
@@ -132,6 +134,7 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
             sessions = repo.loadSessions(),
             savedProfile = repo.loadHotspotProfile(),
             savedWifiCredentials = repo.loadSavedWifiCredentials(),
+            savedDeviceLabels = repo.loadDeviceLabels(),
             speedHistory = repo.loadSpeedHistory(),
             wolDevices = repo.loadWolDevices(),
             roamingEvents = repo.loadRoamingLog(),
@@ -828,6 +831,18 @@ class SiqorViewModel(application: Application) : AndroidViewModel(application) {
         val updated = repo.deleteSavedWifiCredential(ssid)
         _state.update { it.copy(savedWifiCredentials = updated) }
         showToast("Removed saved password for \"$ssid\".")
+    }
+
+    fun saveDeviceLabel(scope: String, ip: String, nickname: String, trust: DeviceTrust) {
+        val updated = repo.saveDeviceLabel(scope, ip, nickname, trust)
+        _state.update { it.copy(savedDeviceLabels = updated) }
+        showToast("Updated device $ip (${trust.label}).")
+    }
+
+    fun deleteDeviceLabel(key: String) {
+        val updated = repo.deleteDeviceLabel(key)
+        _state.update { it.copy(savedDeviceLabels = updated) }
+        showToast("Removed saved device label.")
     }
 
     fun clearToast() {

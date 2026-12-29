@@ -208,6 +208,8 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onAddWol = viewModel::addWolDevice,
                                 onDeleteWol = viewModel::deleteWolDevice,
                                 onSendWol = viewModel::sendWolPacket,
+                                onSaveDeviceLabel = viewModel::saveDeviceLabel,
+                                onDeleteDeviceLabel = viewModel::deleteDeviceLabel,
                                 onToast = viewModel::showToast,
                             )
                             SiqorTab.HOTSPOT -> HotspotScreen(
@@ -224,6 +226,8 @@ fun SiqorApp(viewModel: SiqorViewModel) {
                                 onClearCredentials = viewModel::clearSavedHotspotCredentials,
                                 onExportCsv = viewModel::exportSessionsCsv,
                                 onClearSessions = viewModel::clearSessions,
+                                onSaveDeviceLabel = viewModel::saveDeviceLabel,
+                                onDeleteDeviceLabel = viewModel::deleteDeviceLabel,
                                 onToast = viewModel::showToast,
                             )
                             SiqorTab.SETTINGS -> SettingsScreen(

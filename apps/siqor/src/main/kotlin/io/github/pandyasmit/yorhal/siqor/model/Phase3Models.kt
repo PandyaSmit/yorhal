@@ -34,3 +34,18 @@ data class TracerouteHop(
 )
 
 val HOTSPOT_SESSION_TAGS = listOf("General", "Office", "Travel", "Backup", "Gaming")
+
+enum class DeviceTrust(val label: String) {
+    TRUSTED("TRUSTED"),
+    UNKNOWN("UNKNOWN"),
+    WATCH("WATCH"),
+}
+
+data class SavedDeviceLabel(
+    val key: String, // "$scope|$ip"
+    val ip: String,
+    val scope: String,
+    val nickname: String,
+    val trust: DeviceTrust,
+    val lastSeenMs: Long,
+)
