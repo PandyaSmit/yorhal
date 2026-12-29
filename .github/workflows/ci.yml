@@ -45,7 +45,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Test pure-JVM core modules
         run: ./gradlew :core:crypto:test :core:storage:test --no-daemon --console=plain
       - name: Compile Android core modules
@@ -61,7 +61,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Run Qylak unit tests
         run: ./gradlew :apps:qylak:testDebugUnitTest --no-daemon --console=plain
       - name: Build Qylak release APK
@@ -93,7 +93,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Run Siqor unit tests
         run: ./gradlew :apps:siqor:testDebugUnitTest --no-daemon --console=plain
       - name: Build Siqor release APK
