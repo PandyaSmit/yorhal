@@ -175,7 +175,7 @@ fun SettingsScreen(
                             color = t.text,
                         )
                         Text(
-                            text = "QYLAK v1.1.2 · PRIVATE & LOCAL",
+                            text = "QYLAK v1.1.3 · PRIVATE & LOCAL",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
                             letterSpacing = 0.8.sp,

@@ -13,9 +13,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -32,6 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pandyasmit.yorhal.core.design.components.TacticalBadge
@@ -232,6 +236,7 @@ fun BackupInteropSection(
     if (showEncryptPassDialog) {
         var bp by remember { mutableStateOf("") }
         var bpConfirm by remember { mutableStateOf("") }
+        var showBp by remember { mutableStateOf(false) }
         var bpErr by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showEncryptPassDialog = false },
@@ -243,8 +248,33 @@ fun BackupInteropSection(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Set a passphrase for this encrypted .qylak.json file (8+ chars).", fontSize = 12.sp, color = t.textMuted)
-                    OutlinedTextField(bp, { bp = it; bpErr = null }, label = { Text("Backup passphrase") }, singleLine = true, shape = t.chipShape, colors = fieldColors, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(bpConfirm, { bpConfirm = it; bpErr = null }, label = { Text("Confirm passphrase") }, singleLine = true, shape = t.chipShape, colors = fieldColors, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = bp,
+                        onValueChange = { bp = it; bpErr = null },
+                        label = { Text("Backup passphrase") },
+                        singleLine = true,
+                        shape = t.chipShape,
+                        colors = fieldColors,
+                        visualTransformation = if (showBp) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        trailingIcon = {
+                            IconButton(onClick = { showBp = !showBp }) {
+                                Icon(if (showBp) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Toggle visibility", tint = t.textMuted)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = bpConfirm,
+                        onValueChange = { bpConfirm = it; bpErr = null },
+                        label = { Text("Confirm passphrase") },
+                        singleLine = true,
+                        shape = t.chipShape,
+                        colors = fieldColors,
+                        visualTransformation = if (showBp) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     if (!bpErr.isNullOrBlank()) Text(bpErr!!, color = t.err, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 }
             },
@@ -276,6 +306,7 @@ fun BackupInteropSection(
     }
 
     pendingEncImportPair?.let { (fileName, rawJson) ->
+        var showImportPass by remember(fileName) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { pendingEncImportPair = null },
             containerColor = t.bgSurface,
@@ -286,7 +317,22 @@ fun BackupInteropSection(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Enter the passphrase used when exporting $fileName.", fontSize = 12.sp, color = t.textMuted)
-                    OutlinedTextField(importPass, { importPass = it; importPassErr = null }, label = { Text("Backup passphrase") }, singleLine = true, shape = t.chipShape, colors = fieldColors, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = importPass,
+                        onValueChange = { importPass = it; importPassErr = null },
+                        label = { Text("Backup passphrase") },
+                        singleLine = true,
+                        shape = t.chipShape,
+                        colors = fieldColors,
+                        visualTransformation = if (showImportPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        trailingIcon = {
+                            IconButton(onClick = { showImportPass = !showImportPass }) {
+                                Icon(if (showImportPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Toggle visibility", tint = t.textMuted)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     if (!importPassErr.isNullOrBlank()) Text(importPassErr!!, color = t.err, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 }
             },

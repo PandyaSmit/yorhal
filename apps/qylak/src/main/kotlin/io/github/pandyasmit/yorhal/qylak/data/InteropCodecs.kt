@@ -29,7 +29,9 @@ object InteropCodecs {
 
     fun isLikelyCsv(fileName: String, rawText: String): Boolean {
         if (fileName.endsWith(".csv", ignoreCase = true)) return true
-        val firstLine = rawText.removePrefix("\uFEFF").lineSequence().firstOrNull { it.isNotBlank() }?.lowercase(Locale.ROOT).orEmpty()
+        val trimmed = rawText.removePrefix("\uFEFF").trimStart()
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) return false
+        val firstLine = trimmed.lineSequence().firstOrNull { it.isNotBlank() }?.lowercase(Locale.ROOT).orEmpty()
         return firstLine.contains("url") && firstLine.contains("username") && firstLine.contains("password")
     }
 

@@ -738,8 +738,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             res.onSuccess { preview ->
                 _state.update { it.copy(pendingImport = preview) }
                 onResult(null)
-            }.onFailure {
-                onResult("Wrong backup passphrase or damaged file.")
+            }.onFailure { err ->
+                val message = when (err) {
+                    is javax.crypto.AEADBadTagException,
+                    is javax.crypto.BadPaddingException,
+                    -> "Wrong backup passphrase."
+                    is io.github.pandyasmit.yorhal.core.crypto.PayloadDecryptionException ->
+                        "Backup payload is corrupted or tampered with."
+                    is IllegalArgumentException ->
+                        err.message ?: "Backup file could not be read."
+                    else -> "Wrong backup passphrase or damaged file."
+                }
+                onResult(message)
             }
         }
     }

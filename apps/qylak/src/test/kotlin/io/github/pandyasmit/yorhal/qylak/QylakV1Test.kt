@@ -173,4 +173,36 @@ class QylakV1Test {
         assertFalse(CardHelpers.isExpiringSoonOrExpired("03/27", today))
         assertFalse(CardHelpers.isExpiringSoonOrExpired("bad", today))
     }
+
+    @Test
+    fun isLikelyCsvRejectsJsonPayloadsContainingLoginFields() {
+        val jsonPayload = """{"version":1,"items":[{"type":"login","url":"https://example.com","username":"u","password":"p"}]}"""
+        assertFalse(InteropCodecs.isLikelyCsv("qylak-backup.qylak.json", jsonPayload))
+        assertFalse(InteropCodecs.isLikelyCsv("items.json", "  \n[$jsonPayload]"))
+    }
+
+    @Test
+    fun encryptedBackupRoundTripWithLoginAndCardSucceeds() {
+        val items = listOf(
+            VaultItem(id = "l1", type = ItemType.LOGIN, site = "GitHub", url = "https://github.com", username = "user@example.com", password = "Strong!Password1", totpSecret = "JBSWY3DPEHPK3PXP"),
+            VaultItem(id = "c1", type = ItemType.CARD, nickname = "Demo Card", number = "4532 0151 1283 0366", last4 = "0366", expiry = "08/29", cvv = "412", pin = "7391", network = "Visa"),
+            VaultItem(id = "p1", type = ItemType.PIN, label = "UPI PIN", pin = "482916"),
+            VaultItem(id = "k1", type = ItemType.KEY, label = "API Token", value = "tok_demo_123"),
+            VaultItem(id = "n1", type = ItemType.NOTE, text = "Backup recovery note"),
+        )
+        val exportPass = "BackupPass!2026".toCharArray()
+        val exportedJson = VaultRepository.exportEncryptedBackup(items, exportPass)
+        val decrypted = VaultRepository.decryptEncryptedBackup(exportedJson, "BackupPass!2026".toCharArray())
+        val preview = VaultRepository.parseAnyImportPreview(
+            fileName = "qylak-backup.qylak.json",
+            rawText = String(decrypted, Charsets.UTF_8),
+            existingItems = emptyList(),
+            sourceEncrypted = true,
+        )
+        assertEquals("Qylak encrypted backup", preview.formatLabel)
+        assertEquals(5, preview.addCount)
+        assertEquals(0, preview.skippedCount)
+        assertEquals("Strong!Password1", preview.incomingItems.first { it.id == "l1" }.password)
+        assertEquals("7391", preview.incomingItems.first { it.id == "c1" }.pin)
+    }
 }

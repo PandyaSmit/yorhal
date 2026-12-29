@@ -247,7 +247,7 @@ class VaultRepository(
             var generatedCsvIds: Set<String> = emptySet()
 
             when {
-                InteropCodecs.isLikelyCsv(fileName, rawText) -> {
+                !sourceEncrypted && InteropCodecs.isLikelyCsv(fileName, rawText) -> {
                     val res = InteropCodecs.parseCsvImport(rawText)
                     formatLabel = res.formatLabel
                     rawIncoming = res.items
@@ -255,7 +255,7 @@ class VaultRepository(
                     assignedIds = res.assignedIdCount
                     generatedCsvIds = res.generatedIds
                 }
-                InteropCodecs.isBitwardenJson(rawText) -> {
+                !sourceEncrypted && InteropCodecs.isBitwardenJson(rawText) -> {
                     val res = InteropCodecs.parseBitwardenJson(rawText)
                     formatLabel = res.formatLabel
                     rawIncoming = res.items

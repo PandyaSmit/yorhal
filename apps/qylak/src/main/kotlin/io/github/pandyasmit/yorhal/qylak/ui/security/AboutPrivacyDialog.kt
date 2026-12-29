@@ -49,7 +49,7 @@ fun AboutPrivacyDialog(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                 )
-                TacticalBadge("v1.1.2", tone = TacticalTone.OK)
+                TacticalBadge("v1.1.3", tone = TacticalTone.OK)
             }
         },
         text = {
