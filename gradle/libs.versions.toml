@@ -18,7 +18,7 @@ androidxActivityCompose = "1.9.3"
 androidxBiometric = "1.1.0"
 
 # Crypto & Serialization (JVM-safe)
-bouncycastle = "1.78.1"
+bouncycastle = "1.87"
 orgJson = "20240303"
 
 # Testing
