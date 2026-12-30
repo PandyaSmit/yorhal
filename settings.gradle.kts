@@ -28,6 +28,7 @@ rootProject.name = "yorhal"
 include(
     ":apps:qylak",
     ":apps:siqor",
+    ":apps:karvo",
     ":core:crypto",
     ":core:crypto-android",
     ":core:storage",

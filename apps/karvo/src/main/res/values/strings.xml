@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Karvo</string>
+    <string name="notif_channel_name">Karvo Transfer Server</string>
+    <string name="notif_channel_desc">Shown while Karvo is hosting a local file transfer session.</string>
+</resources>

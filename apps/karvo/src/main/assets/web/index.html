@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karvo — Local File Transfer</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 108 108" width="24" height="24" fill="none" stroke="currentColor" stroke-linecap="square" aria-hidden="true">
+        <path d="M24 12h60l12 12v60L84 96H24L12 84V24z" stroke-width="6"/>
+        <path d="M30 43h44M62 31l12 12-12 12" stroke-width="7"/>
+        <path d="M78 65H34M46 53L34 65l12 12" stroke-width="7"/>
+      </svg>
+      <div>
+        <div class="brand-title">KARVO</div>
+        <div class="brand-sub" id="host-label">LOCAL LINK</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="badge" id="status-badge">CONNECTING</span>
+      <button class="btn btn-ghost btn-sm hidden" id="logout-btn" type="button">DISCONNECT</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Unpaired / Error View -->
+    <section class="panel hidden" id="view-unpaired">
+      <p class="eyebrow">PAIRING REQUIRED</p>
+      <h1>Scan the QR code in Karvo</h1>
+      <p class="muted" id="unpaired-msg">Open Karvo on your Android phone, start Local Mode, and scan the QR code or open the full link shown there.</p>
+      <div class="row-actions">
+        <button class="btn btn-primary" id="retry-pair-btn" type="button">RETRY</button>
+      </div>
+    </section>
+
+    <!-- Pending Approval View -->
+    <section class="panel hidden" id="view-pending">
+      <p class="eyebrow">VERIFY ON ANDROID</p>
+      <h1>Approve this browser</h1>
+      <p class="muted">Check that the 4-digit code matches the request shown in Karvo on your phone, then tap <strong>Approve</strong>.</p>
+      <div class="verify-box" id="verify-code">----</div>
+      <p class="hint" id="pending-device">Waiting for confirmation...</p>
+    </section>
+
+    <!-- Main Transfer Hub -->
+    <div class="hidden" id="view-hub">
+      <section class="stats-bar">
+        <div class="stat">
+          <span class="stat-label">DEVICE</span>
+          <strong class="stat-val" id="device-name">—</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">MODE</span>
+          <strong class="stat-val" id="net-mode">WI-FI</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">PHONE FREE</span>
+          <strong class="stat-val" id="free-space">—</strong>
+        </div>
+      </section>
+
+      <!-- Send to Phone -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">SEND TO ANDROID</p>
+            <h2>Upload files</h2>
+          </div>
+          <label class="btn btn-primary btn-sm" for="file-input">CHOOSE FILES</label>
+          <input id="file-input" type="file" multiple hidden>
+        </div>
+        <div class="dropzone" id="dropzone" role="button" tabindex="0">
+          <div class="drop-title">Drop files here or tap Choose Files</div>
+          <div class="drop-sub">Streams directly to your Android phone · No cloud</div>
+        </div>
+        <div class="tx-list" id="upload-list"></div>
+      </section>
+
+      <!-- Active Phone Transfers -->
+      <section class="panel hidden" id="active-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">LIVE</p>
+            <h2>Active transfers</h2>
+          </div>
+        </div>
+        <div class="tx-list" id="active-list"></div>
+      </section>
+
+      <!-- Shared from Phone -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">FROM ANDROID</p>
+            <h2>Shared files</h2>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="refresh-files-btn" type="button">REFRESH</button>
+        </div>
+        <div class="file-list" id="file-list">
+          <div class="empty">No files shared yet. Pick files or a folder inside Karvo on your phone.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>KARVO &middot; Local-only transfer</span>
+    <span class="hint-inline">iOS Safari saves downloads to Files &rarr; Downloads</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
