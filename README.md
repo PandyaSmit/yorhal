@@ -32,8 +32,8 @@ An offline vault for cards, logins (with live 2FA codes), PINs, keys, and notes.
 
 See [SECURITY.md](SECURITY.md) for the security model and known limitations.
 
-**Latest Release:** [`qylak-v1.1.4`](https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.4)
-- APK SHA-256: `18dee1fb1e6b275f52d3084131ea33442cb4070f00ccd31db04caf584095f6e2`
+**Latest Release:** [`qylak-v1.1.5`](https://github.com/PandyaSmit/yorhal/releases/tag/qylak-v1.1.5)
+- APK SHA-256: `9048831ad22becdcdf9b3b61385126f37193cc8bc471a52dd699d063eb0023d0`
 - Signing cert SHA-256: `8b89c3aa2c0aa34c048beaf23f156526ca3f9893ccf8e4821a15289b180236fa`
 
 ## Siqor
