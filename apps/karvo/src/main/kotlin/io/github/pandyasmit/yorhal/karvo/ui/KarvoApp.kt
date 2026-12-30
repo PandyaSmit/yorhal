@@ -122,6 +122,36 @@ fun KarvoApp(viewModel: KarvoViewModel) {
         }
     }
 
+    var permCheckTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                permCheckTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val permSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        permCheckTick++
+    }
+
+    val requestAllPerms = {
+        val perms = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
+        permSettingsLauncher.launch(perms.toTypedArray())
+    }
+
     YorhalTheme(
         tacticalTheme = prefs.tacticalTheme,
         cornerStyle = prefs.cornerStyle,
@@ -228,6 +258,8 @@ fun KarvoApp(viewModel: KarvoViewModel) {
                             )
                             KarvoTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,
+                                permCheckTick = permCheckTick,
+                                onRequestPermissions = requestAllPerms,
                                 onSetDeviceName = viewModel::setDeviceName,
                                 onSetPort = viewModel::setPort,
                                 onSetAutoApprove = viewModel::setAutoApprove,
@@ -235,6 +267,7 @@ fun KarvoApp(viewModel: KarvoViewModel) {
                                 onSetCorner = viewModel::setCornerStyle,
                                 onSetSemantic = viewModel::setSemanticSignals,
                                 onSetScanlines = viewModel::setScanlines,
+                                onClearHistory = viewModel::clearHistory,
                             )
                         }
                     }
