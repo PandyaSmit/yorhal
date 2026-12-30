@@ -6,7 +6,7 @@ targetSdk = "35"
 javaTarget = "17"
 
 # Build plugins
-agp = "8.6.1"
+agp = "9.5.3"
 kotlin = "2.0.21"
 
 # AndroidX & Compose
