@@ -4,6 +4,11 @@ All notable changes to apps in the **Yorhal** monorepo are documented here.
 
 ## Qylak
 
+### v1.1.5 (versionCode 10)
+- **Home-screen one-tap copy:** Tapping any row on the `VAULT` home screen or in search/audit results now copies its primary secret directly (PIN, password, card number, key, or note) with haptic feedback and sensitive clipboard auto-clear.
+- **Card PIN under `PINS` filter:** When the `PINS` chip is active on the home screen, card rows display `CARD PIN` and copy the card's PIN directly (respecting *Skip verification while unlocked*).
+- **Dedicated Edit button:** Each row has a compact pencil icon button on the right to open the editor without accidental edits.
+
 ### v1.1.4 (versionCode 9)
 - **Card CVV & PIN copy + reveal:** Tapping the `CVV` or `CARD PIN` footer cells on a card now copies the value (with sensitive auto-clear) and reveals it for 20s; tap again while visible to hide early.
 - **In-app release notes:** Added offline `ReleaseNotesDialog` accessible from `SEC → MORE → RELEASE NOTES` and `About & Security → WHAT'S NEW`, plus a one-time summary popup after updating (`AppPrefs.lastSeenVersion`).

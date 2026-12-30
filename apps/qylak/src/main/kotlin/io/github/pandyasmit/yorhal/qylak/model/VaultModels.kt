@@ -183,6 +183,29 @@ data class VaultItem(
             ItemType.NOTE -> text.lowercase().contains(q)
         }
     }
+
+    fun resolveQuickCopy(inPinsFilter: Boolean = false): QuickCopyAction? = when (type) {
+        ItemType.PIN -> pin.takeIf { it.isNotBlank() }?.let { QuickCopyAction.Sensitive(SensitiveField.PIN, it) }
+        ItemType.CARD -> if (inPinsFilter && pin.isNotBlank()) {
+            QuickCopyAction.Sensitive(SensitiveField.PIN, pin)
+        } else {
+            CardHelpers.digitsOnly(number).takeIf { it.isNotEmpty() }?.let {
+                QuickCopyAction.Copy("Card number", it, sensitive = true)
+            }
+        }
+        ItemType.LOGIN -> when {
+            password.isNotBlank() -> QuickCopyAction.Copy("Password", password, sensitive = true)
+            username.isNotBlank() -> QuickCopyAction.Copy("Username", username, sensitive = false)
+            else -> null
+        }
+        ItemType.KEY -> value.takeIf { it.isNotBlank() }?.let { QuickCopyAction.Copy("Key", it, sensitive = true) }
+        ItemType.NOTE -> text.takeIf { it.isNotBlank() }?.let { QuickCopyAction.Copy("Note", it, sensitive = true) }
+    }
+}
+
+sealed interface QuickCopyAction {
+    data class Copy(val label: String, val value: String, val sensitive: Boolean) : QuickCopyAction
+    data class Sensitive(val field: SensitiveField, val value: String) : QuickCopyAction
 }
 
 data class DecryptedVaultPayload(

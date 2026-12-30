@@ -14,10 +14,13 @@ import io.github.pandyasmit.yorhal.qylak.model.AppPrefs
 import io.github.pandyasmit.yorhal.qylak.model.CardHelpers
 import io.github.pandyasmit.yorhal.qylak.model.ConflictMode
 import io.github.pandyasmit.yorhal.qylak.model.ItemType
+import io.github.pandyasmit.yorhal.qylak.model.QuickCopyAction
+import io.github.pandyasmit.yorhal.qylak.model.SensitiveField
 import io.github.pandyasmit.yorhal.qylak.model.VaultItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.YearMonth
@@ -204,5 +207,43 @@ class QylakV1Test {
         assertEquals(0, preview.skippedCount)
         assertEquals("Strong!Password1", preview.incomingItems.first { it.id == "l1" }.password)
         assertEquals("7391", preview.incomingItems.first { it.id == "c1" }.pin)
+    }
+
+    @Test
+    fun resolveQuickCopyCoversAllTypesAndFallbacks() {
+        val pinItem = VaultItem(id = "p1", type = ItemType.PIN, label = "UPI", pin = "482916")
+        assertEquals(QuickCopyAction.Sensitive(SensitiveField.PIN, "482916"), pinItem.resolveQuickCopy())
+        assertNull(pinItem.copy(pin = "").resolveQuickCopy())
+
+        val card = VaultItem(id = "c1", type = ItemType.CARD, number = "4532 0151 1283 0366", pin = "7391")
+        assertEquals(
+            QuickCopyAction.Copy("Card number", "4532015112830366", sensitive = true),
+            card.resolveQuickCopy(inPinsFilter = false),
+        )
+        assertEquals(
+            QuickCopyAction.Sensitive(SensitiveField.PIN, "7391"),
+            card.resolveQuickCopy(inPinsFilter = true),
+        )
+        assertEquals(
+            QuickCopyAction.Copy("Card number", "4532015112830366", sensitive = true),
+            card.copy(pin = "").resolveQuickCopy(inPinsFilter = true),
+        )
+        assertNull(card.copy(number = "", pin = "").resolveQuickCopy())
+
+        val login = VaultItem(id = "l1", type = ItemType.LOGIN, username = "user@example.com", password = "pw!")
+        assertEquals(QuickCopyAction.Copy("Password", "pw!", sensitive = true), login.resolveQuickCopy())
+        assertEquals(
+            QuickCopyAction.Copy("Username", "user@example.com", sensitive = false),
+            login.copy(password = "").resolveQuickCopy(),
+        )
+        assertNull(login.copy(username = "", password = "").resolveQuickCopy())
+
+        val key = VaultItem(id = "k1", type = ItemType.KEY, label = "Token", value = "tok_123")
+        assertEquals(QuickCopyAction.Copy("Key", "tok_123", sensitive = true), key.resolveQuickCopy())
+        assertNull(key.copy(value = " ").resolveQuickCopy())
+
+        val note = VaultItem(id = "n1", type = ItemType.NOTE, text = "Backup codes")
+        assertEquals(QuickCopyAction.Copy("Note", "Backup codes", sensitive = true), note.resolveQuickCopy())
+        assertNull(note.copy(text = "").resolveQuickCopy())
     }
 }

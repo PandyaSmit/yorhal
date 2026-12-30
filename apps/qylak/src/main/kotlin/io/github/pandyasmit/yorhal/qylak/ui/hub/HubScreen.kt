@@ -22,7 +22,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NoteAlt
@@ -40,9 +42,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +69,8 @@ import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 import io.github.pandyasmit.yorhal.qylak.crypto.VaultAuditReport
 import io.github.pandyasmit.yorhal.qylak.model.CardBranding
 import io.github.pandyasmit.yorhal.qylak.model.ItemType
+import io.github.pandyasmit.yorhal.qylak.model.QuickCopyAction
+import io.github.pandyasmit.yorhal.qylak.model.SensitiveField
 import io.github.pandyasmit.yorhal.qylak.model.VaultItem
 import io.github.pandyasmit.yorhal.qylak.model.VaultSection
 import io.github.pandyasmit.yorhal.qylak.state.ClipboardCountdown
@@ -93,6 +100,7 @@ fun HubScreen(
     onClearAuditFilter: () -> Unit,
     onClearClipboard: () -> Unit,
     onCopy: (String, String, Boolean) -> Unit,
+    onCopySensitive: (String, SensitiveField, String, Boolean) -> Unit,
     onOpenSection: (VaultSection) -> Unit,
     onOpenItem: (VaultItem) -> Unit,
     onAddFirstItem: () -> Unit,
@@ -102,6 +110,7 @@ fun HubScreen(
     contentPadding: PaddingValues,
 ) {
     val t = LocalYorhalTactical.current
+    val haptic = LocalHapticFeedback.current
     var chipFilter by remember { mutableStateOf("ALL") }
 
     val cards = remember(items) { items.filter { it.type == ItemType.CARD } }
@@ -322,13 +331,19 @@ fun HubScreen(
         } else if (query.isNotBlank() || auditFilterIds != null) {
             items(filtered.size, key = { "q_${filtered[it].id}" }) { idx ->
                 val item = filtered[idx]
-                TacticalItemRow(
-                    title = item.displayTitle(),
-                    subtitle = itemSubtitle(item),
-                    onClick = { onOpenItem(item) },
-                ) {
-                    TacticalBadge(item.type.singular.uppercase())
-                }
+                HomeQuickCopyRow(
+                    item = item,
+                    inPinsFilter = false,
+                    onCopy = { label, value, sensitive ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCopy(label, value, sensitive)
+                    },
+                    onCopySensitive = { id, field, value ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCopySensitive(id, field, value, false)
+                    },
+                    onEdit = { onOpenItem(item) },
+                )
             }
         } else {
             // Vault Health hero card
@@ -468,27 +483,93 @@ fun HubScreen(
                     }
                 }
             } else {
+                val isPinsFilter = homeSectionsLayout == HomeSectionsLayout.COMPACT && chipFilter == "PINS"
                 items(listToShow.size, key = { "rec_${listToShow[it].id}" }) { idx ->
                     val item = listToShow[idx]
-                    TacticalItemRow(
-                        title = item.displayTitle(),
-                        subtitle = itemSubtitle(item),
-                        onClick = { onOpenItem(item) },
-                    ) {
-                        TacticalBadge(item.type.singular.uppercase())
-                    }
+                    HomeQuickCopyRow(
+                        item = item,
+                        inPinsFilter = isPinsFilter,
+                        onCopy = { label, value, sensitive ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCopy(label, value, sensitive)
+                        },
+                        onCopySensitive = { id, field, value ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCopySensitive(id, field, value, false)
+                        },
+                        onEdit = { onOpenItem(item) },
+                    )
                 }
             }
         }
     }
 }
 
-private fun itemSubtitle(item: VaultItem): String = when (item.type) {
-    ItemType.CARD -> listOfNotNull(
-        CardBranding.findBank(item.bankKey)?.shortName,
-        item.network.ifBlank { null },
-        item.last4.takeIf { it.isNotBlank() }?.let { "•••• $it" },
-    ).joinToString(" · ").ifBlank { "Card" }
+@Composable
+private fun HomeQuickCopyRow(
+    item: VaultItem,
+    inPinsFilter: Boolean,
+    onCopy: (String, String, Boolean) -> Unit,
+    onCopySensitive: (String, SensitiveField, String) -> Unit,
+    onEdit: () -> Unit,
+) {
+    val t = LocalYorhalTactical.current
+    val action = remember(item, inPinsFilter) { item.resolveQuickCopy(inPinsFilter) }
+    val badgeLabel = if (inPinsFilter && item.type == ItemType.CARD) {
+        "CARD PIN"
+    } else {
+        item.type.singular.uppercase()
+    }
+    TacticalItemRow(
+        title = item.displayTitle(),
+        subtitle = itemSubtitle(item, inPinsFilter),
+        onClick = {
+            when (action) {
+                is QuickCopyAction.Copy -> onCopy(action.label, action.value, action.sensitive)
+                is QuickCopyAction.Sensitive -> onCopySensitive(item.id, action.field, action.value)
+                null -> onEdit()
+            }
+        },
+    ) {
+        TacticalBadge(badgeLabel)
+        if (action != null) {
+            Icon(
+                imageVector = Icons.Rounded.ContentCopy,
+                contentDescription = "Tap row to copy",
+                tint = t.accent,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(t.chipShape)
+                .background(t.bgInset, t.chipShape)
+                .border(1.dp, t.border, t.chipShape)
+                .clickable(onClick = onEdit),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = "Edit ${item.displayTitle()}",
+                tint = t.textMuted,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+private fun itemSubtitle(item: VaultItem, inPinsFilter: Boolean = false): String = when (item.type) {
+    ItemType.CARD -> if (inPinsFilter) {
+        val tail = item.last4.takeIf { it.isNotBlank() }?.let { "•••• $it" }
+        listOfNotNull("Card PIN", tail).joinToString(" · ")
+    } else {
+        listOfNotNull(
+            CardBranding.findBank(item.bankKey)?.shortName,
+            item.network.ifBlank { null },
+            item.last4.takeIf { it.isNotBlank() }?.let { "•••• $it" },
+        ).joinToString(" · ").ifBlank { "Card" }
+    }
     ItemType.LOGIN -> item.username.ifBlank { item.url.ifBlank { "Login credential" } }
     ItemType.PIN -> item.pinApp.ifBlank { "Protected by Reveal Lock" }
     ItemType.KEY -> item.notes.ifBlank { "Secret key · masked" }
