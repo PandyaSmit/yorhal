@@ -391,7 +391,7 @@ private fun KarvoAboutDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("ABOUT & PERMISSIONS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
-                Text("Karvo v0.1.1 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text("Karvo v0.1.2 · Yorhal Ecosystem", style = MaterialTheme.typography.titleMedium, color = t.text)
                 Text(
                     "Local-first cross-device file transfer between Android, Windows, and iPhone browsers. Zero cloud, zero accounts, zero analytics.",
                     fontSize = 12.sp,
@@ -431,8 +431,20 @@ private fun KarvoReleaseNotesDialog(onDismiss: () -> Unit) {
             borderColor = t.accentBorder,
             contentPadding = 16.dp,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text("WHAT'S NEW · KARVO", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.accent)
+                Text("v0.1.2 — Hotspot IP & Join QR Fix", style = MaterialTheme.typography.titleMedium, color = t.text)
+                Text(
+                    "• Fixed Hotspot mode keeping the old home Wi-Fi IP instead of switching to the new Hotspot AP IP.\n" +
+                        "• Filtered out cellular/VPN/CGNAT interfaces (v4-rmnet, seth_lte, pdp, 100.64/10).\n" +
+                        "• Faster 300ms AP IP detection, inline starting/error status, interface badge + warning when non-AP IP is selected, and Step 1 Wi-Fi Join QR.",
+                    fontSize = 11.5.sp,
+                    color = t.textMuted,
+                    lineHeight = 16.sp,
+                )
                 Text("v0.1.1 — UI & Permissions Polish", style = MaterialTheme.typography.titleMedium, color = t.text)
                 Text(
                     "• Aligned Settings tab with Qylak & Siqor (4×2 theme swatch grid, TacticalSwitch toggles, Android shortcuts, About & What's New dialogs).\n" +

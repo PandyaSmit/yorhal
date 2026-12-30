@@ -72,17 +72,21 @@ class HotspotController(
     }
 
     fun markManualExisting() {
-        stop()
+        releaseReservation()
         emit(HotspotSnapshot(mode = HotspotMode.MANUAL_EXISTING))
     }
 
     fun stop() {
+        releaseReservation()
+        emit(HotspotSnapshot(mode = HotspotMode.OFF))
+    }
+
+    private fun releaseReservation() {
         try {
             reservation?.close()
         } catch (_: Exception) {
         }
         reservation = null
-        emit(HotspotSnapshot(mode = HotspotMode.OFF))
     }
 
     private fun extractCredentials(res: WifiManager.LocalOnlyHotspotReservation): Pair<String, String> {

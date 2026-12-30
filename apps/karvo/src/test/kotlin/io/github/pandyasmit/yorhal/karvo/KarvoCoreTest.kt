@@ -1,5 +1,6 @@
 package io.github.pandyasmit.yorhal.karvo
 
+import io.github.pandyasmit.yorhal.karvo.data.NetworkHelper
 import io.github.pandyasmit.yorhal.karvo.domain.ByteRange
 import io.github.pandyasmit.yorhal.karvo.domain.QrCodeEncoder
 import io.github.pandyasmit.yorhal.karvo.domain.SafePath
@@ -7,6 +8,7 @@ import io.github.pandyasmit.yorhal.karvo.domain.SessionManager
 import io.github.pandyasmit.yorhal.karvo.domain.StaticAssetProvider
 import io.github.pandyasmit.yorhal.karvo.domain.StorageBridge
 import io.github.pandyasmit.yorhal.karvo.domain.UploadSink
+import io.github.pandyasmit.yorhal.karvo.model.InterfaceAddr
 import io.github.pandyasmit.yorhal.karvo.model.SessionStatus
 import io.github.pandyasmit.yorhal.karvo.model.SharedFileItem
 import io.github.pandyasmit.yorhal.karvo.model.TransferRecord
@@ -203,6 +205,34 @@ class KarvoCoreTest {
         } finally {
             server.stop()
         }
+    }
+
+    @Test
+    fun networkHelperFiltersCellularAndPrefersNewHotspotIp() {
+        assertTrue(NetworkHelper.isExcludedInterfaceName("v4-rmnet_data0"))
+        assertTrue(NetworkHelper.isExcludedInterfaceName("seth_lte0"))
+        assertTrue(NetworkHelper.isExcludedInterfaceName("ccmni1"))
+        assertTrue(NetworkHelper.isExcludedInterfaceName("tun0"))
+        assertFalse(NetworkHelper.isExcludedInterfaceName("ap_br_wlan2"))
+        assertFalse(NetworkHelper.isExcludedInterfaceName("wlan0"))
+
+        assertTrue(NetworkHelper.isCarrierGradeNat("100.64.12.3"))
+        assertTrue(NetworkHelper.isCarrierGradeNat("100.127.255.1"))
+        assertFalse(NetworkHelper.isCarrierGradeNat("192.168.43.1"))
+
+        assertTrue(NetworkHelper.isLikelyHotspot("ap_br_wlan2", "192.168.149.1"))
+        assertTrue(NetworkHelper.isLikelyHotspot("swlan0", "192.168.210.1"))
+        assertFalse(NetworkHelper.isLikelyHotspot("wlan0", "192.168.1.42"))
+
+        val sorted = NetworkHelper.sortInterfaces(
+            list = listOf(
+                InterfaceAddr("wlan0", "192.168.1.42", isHotspotLikely = false),
+                InterfaceAddr("oem_ap0", "192.168.147.82", isHotspotLikely = false),
+            ),
+            preferHotspot = true,
+            preHotspotIps = setOf("192.168.1.42"),
+        )
+        assertEquals("192.168.147.82", sorted.first().ip)
     }
 
     private fun open(url: String, method: String, cookie: String? = null): HttpURLConnection {

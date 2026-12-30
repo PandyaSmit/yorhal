@@ -72,6 +72,7 @@ class KarvoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var ipPollJob: Job? = null
+    private var preHotspotIps: Set<String> = emptySet()
 
     init {
         val prefs = repo.loadPrefs()
@@ -82,7 +83,7 @@ class KarvoViewModel(application: Application) : AndroidViewModel(application) {
         if (prefs.receivedFolderUri.isNotBlank()) {
             runCatching { storage.setReceivedFolder(Uri.parse(prefs.receivedFolderUri)) }
         }
-        val ifaces = NetworkHelper.listLocalIpv4(preferHotspot = false)
+        val ifaces = NetworkHelper.listLocalIpv4(context = application, preferHotspot = false)
         _state.update {
             it.copy(
                 port = prefs.port,
@@ -119,23 +120,31 @@ class KarvoViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.serverRunning) {
             stopAll()
         }
+        preHotspotIps = emptySet()
         _state.update { it.copy(networkMode = mode) }
-        refreshInterfaces()
+        refreshInterfaces(forceReselect = true)
     }
 
     fun startWifiMode() {
+        preHotspotIps = emptySet()
         _state.update { it.copy(networkMode = NetworkMode.WIFI) }
-        refreshInterfaces()
+        refreshInterfaces(forceReselect = true)
         startServerInternal()
     }
 
     fun startLocalOnlyHotspot() {
-        _state.update { it.copy(networkMode = NetworkMode.HOTSPOT) }
+        // Snapshot existing (e.g. Wi-Fi) IPs before starting AP so we reliably lock onto the new AP interface.
+        preHotspotIps = NetworkHelper.listLocalIpv4(context = getApplication(), preferHotspot = false)
+            .map { it.ip }
+            .toSet()
+        _state.update { it.copy(networkMode = NetworkMode.HOTSPOT, selectedIp = "") }
         hotspot.startLocalOnlyHotspot()
     }
 
     fun startWithExistingHotspot() {
+        preHotspotIps = emptySet()
         _state.update { it.copy(networkMode = NetworkMode.HOTSPOT) }
+        refreshInterfaces(forceReselect = true)
         hotspot.markManualExisting()
     }
 
@@ -143,6 +152,7 @@ class KarvoViewModel(application: Application) : AndroidViewModel(application) {
         ipPollJob?.cancel()
         server.stop()
         hotspot.stop()
+        preHotspotIps = emptySet()
         KarvoService.stop(getApplication())
         _state.update {
             it.copy(
@@ -157,16 +167,37 @@ class KarvoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectIp(ip: String) {
         _state.update { it.copy(selectedIp = ip) }
+        if (_state.value.serverRunning) {
+            KarvoService.start(getApplication(), "http://$ip:${_state.value.port}")
+        }
     }
 
-    fun refreshInterfaces() {
+    fun refreshInterfaces(forceReselect: Boolean = false) {
         val preferHotspot = _state.value.networkMode == NetworkMode.HOTSPOT
-        val ifaces = NetworkHelper.listLocalIpv4(preferHotspot = preferHotspot)
+        val ifaces = NetworkHelper.listLocalIpv4(
+            context = getApplication(),
+            preferHotspot = preferHotspot,
+            preHotspotIps = if (preferHotspot) preHotspotIps else emptySet(),
+        )
+        val bestHotspot = if (preferHotspot) {
+            ifaces.firstOrNull { it.isHotspotLikely || (preHotspotIps.isNotEmpty() && it.ip !in preHotspotIps) }
+        } else {
+            null
+        }
         _state.update { cur ->
-            val keep = ifaces.firstOrNull { it.ip == cur.selectedIp }?.ip
+            val currentAddr = ifaces.firstOrNull { it.ip == cur.selectedIp }
+            val nextIp = when {
+                bestHotspot != null && (currentAddr == null || !currentAddr.isHotspotLikely || forceReselect) -> bestHotspot.ip
+                forceReselect -> ifaces.firstOrNull()?.ip.orEmpty()
+                currentAddr != null -> currentAddr.ip
+                else -> ifaces.firstOrNull()?.ip.orEmpty()
+            }
+            if (cur.serverRunning && nextIp.isNotBlank() && nextIp != cur.selectedIp) {
+                KarvoService.start(getApplication(), "http://$nextIp:${cur.port}")
+            }
             cur.copy(
                 interfaces = ifaces,
-                selectedIp = keep ?: ifaces.firstOrNull()?.ip.orEmpty(),
+                selectedIp = nextIp,
                 freeBytes = storage.availableBytes(),
             )
         }
@@ -330,14 +361,15 @@ class KarvoViewModel(application: Application) : AndroidViewModel(application) {
     private fun pollInterfacesForHotspot() {
         ipPollJob?.cancel()
         ipPollJob = viewModelScope.launch {
-            repeat(8) {
-                delay(1200L)
+            repeat(20) {
+                delay(300L)
                 if (!_state.value.serverRunning && _state.value.networkMode != NetworkMode.HOTSPOT) return@launch
-                refreshInterfaces()
-                val ip = _state.value.selectedIp
-                if (ip.isNotBlank() && _state.value.interfaces.any { it.isHotspotLikely }) {
-                    return@launch
+                refreshInterfaces(forceReselect = false)
+                val cur = _state.value
+                val lockedOnAp = cur.interfaces.any {
+                    it.ip == cur.selectedIp && (it.isHotspotLikely || (preHotspotIps.isNotEmpty() && it.ip !in preHotspotIps))
                 }
+                if (lockedOnAp) return@launch
             }
         }
     }

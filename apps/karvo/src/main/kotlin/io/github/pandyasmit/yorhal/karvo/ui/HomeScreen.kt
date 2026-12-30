@@ -30,7 +30,9 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -162,17 +164,87 @@ fun HomeScreen(
             }
         }
 
-        // Hotspot Credentials Card (LocalOnlyHotspot)
-        if (state.hotspot.mode == HotspotMode.LOCAL_ONLY && state.hotspot.ssid.isNotBlank()) {
-            item(key = "hotspot_creds") {
-                TacticalCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TacticalBadge("HOTSPOT CREDENTIALS", tone = TacticalTone.OK)
+        // Hotspot Starting / Error Status
+        if (state.networkMode == NetworkMode.HOTSPOT && state.hotspot.mode == HotspotMode.STARTING) {
+            item(key = "hotspot_starting") {
+                TacticalCard(borderColor = t.accentBorder) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TacticalBadge("STARTING HOTSPOT…", tone = TacticalTone.INFO)
                         Text(
-                            "Join this network from your PC or iPhone first:",
+                            "Asking Android to open a Local-Only Hotspot and waiting for its IP address.",
                             fontSize = 12.sp,
                             color = t.textMuted,
                         )
+                    }
+                }
+            }
+        } else if (state.networkMode == NetworkMode.HOTSPOT && state.hotspot.mode == HotspotMode.ERROR) {
+            item(key = "hotspot_error") {
+                TacticalCard(borderColor = t.warnBorder, backgroundColor = t.warnSoft) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TacticalBadge("HOTSPOT UNAVAILABLE", tone = TacticalTone.WARN)
+                        Text(
+                            state.hotspot.errorMessage.ifBlank { "Android blocked Local-Only Hotspot." },
+                            fontSize = 12.sp,
+                            color = t.text,
+                        )
+                        Text(
+                            "Tip: Turn on your phone's Personal Hotspot manually, then tap below.",
+                            fontSize = 11.5.sp,
+                            color = t.textMuted,
+                        )
+                        TacticalButton(
+                            text = "HOTSPOT ALREADY ON? START",
+                            leadingIcon = Icons.Rounded.Wifi,
+                            tone = TacticalTone.WARN,
+                            onClick = onStartExistingHotspot,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Hotspot Credentials Card (LocalOnlyHotspot) with optional Join QR
+        if (state.hotspot.mode == HotspotMode.LOCAL_ONLY && state.hotspot.ssid.isNotBlank()) {
+            item(key = "hotspot_creds") {
+                var showJoinQr by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                val wifiQrPayload = remember(state.hotspot.ssid, state.hotspot.password) {
+                    val escS = state.hotspot.ssid.replace("\\", "\\\\").replace(";", "\\;").replace(":", "\\:")
+                    val escP = state.hotspot.password.replace("\\", "\\\\").replace(";", "\\;").replace(":", "\\:")
+                    if (escP.isNotBlank()) "WIFI:T:WPA;S:$escS;P:$escP;;" else "WIFI:T:nopass;S:$escS;;"
+                }
+                TacticalCard(borderColor = t.ok.copy(alpha = 0.5f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TacticalBadge("STEP 1 · JOIN HOTSPOT", tone = TacticalTone.OK)
+                            TacticalChip(
+                                label = if (showJoinQr) "HIDE QR" else "JOIN QR",
+                                selected = showJoinQr,
+                                onClick = { showJoinQr = !showJoinQr },
+                            )
+                        }
+                        Text(
+                            "Connect your PC or iPhone to this hotspot first (no internet needed):",
+                            fontSize = 12.sp,
+                            color = t.textMuted,
+                        )
+                        if (showJoinQr) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                QrMatrixView(
+                                    payload = wifiQrPayload,
+                                    modifier = Modifier
+                                        .size(180.dp)
+                                        .background(Color.White, t.chipShape)
+                                        .border(1.dp, t.borderStrong, t.chipShape)
+                                        .padding(10.dp),
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -205,7 +277,10 @@ fun HomeScreen(
         // QR Code & URL Card when running
         if (state.serverRunning) {
             item(key = "qr_card") {
-                TacticalCard {
+                val activeIface = state.interfaces.firstOrNull { it.ip == state.selectedIp }
+                val waitingForApIp = state.networkMode == NetworkMode.HOTSPOT &&
+                    (activeIface == null || !activeIface.isHotspotLikely)
+                TacticalCard(borderColor = if (waitingForApIp) t.warnBorder else t.border) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,14 +292,28 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "SCAN TO CONNECT",
+                                text = if (state.networkMode == NetworkMode.HOTSPOT) "STEP 2 · OPEN IN BROWSER" else "SCAN TO CONNECT",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
                                 color = t.textDim,
                             )
-                            TacticalBadge("PORT ${state.port}", tone = TacticalTone.OK)
+                            val ifaceLabel = activeIface?.let {
+                                if (it.isHotspotLikely) "AP · ${it.iface}" else it.iface.uppercase()
+                            } ?: "NO IP"
+                            TacticalBadge(
+                                text = ifaceLabel,
+                                tone = if (waitingForApIp) TacticalTone.WARN else TacticalTone.OK,
+                            )
+                        }
+
+                        if (waitingForApIp && state.selectedIp.isNotBlank()) {
+                            Text(
+                                "This looks like a Wi-Fi IP, not your Hotspot IP yet. If the other device can't open it, tap Refresh IP or pick the Hotspot interface below.",
+                                fontSize = 11.5.sp,
+                                color = t.warn,
+                            )
                         }
 
                         if (state.pairingUrl.isNotBlank()) {
@@ -265,7 +354,7 @@ fun HomeScreen(
                             }
                         } else {
                             Text(
-                                "Waiting for a local IP address... Turn on Wi-Fi or Hotspot, then tap Refresh.",
+                                "Waiting for a local IP address... Turn on Wi-Fi or Hotspot, then tap Refresh IP.",
                                 fontSize = 12.sp,
                                 color = t.textMuted,
                             )
@@ -276,28 +365,37 @@ fun HomeScreen(
                             )
                         }
 
-                        if (state.interfaces.size > 1) {
+                        if (state.interfaces.size > 1 || state.networkMode == NetworkMode.HOTSPOT) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    "NETWORK INTERFACES",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp,
-                                    color = t.textDim,
-                                )
                                 Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    state.interfaces.forEach { addr ->
-                                        val tag = if (addr.isHotspotLikely) "AP" else addr.iface
-                                        TacticalChip(
-                                            label = "$tag · ${addr.ip}",
-                                            selected = addr.ip == state.selectedIp,
-                                            onClick = { onSelectIp(addr.ip) },
-                                        )
+                                    Text(
+                                        "NETWORK INTERFACES",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 9.sp,
+                                        color = t.textDim,
+                                    )
+                                    TacticalButton("REFRESH IP", onClick = onRefreshIps)
+                                }
+                                if (state.interfaces.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        state.interfaces.forEach { addr ->
+                                            val tag = if (addr.isHotspotLikely) "AP · ${addr.iface}" else addr.iface
+                                            TacticalChip(
+                                                label = "$tag · ${addr.ip}",
+                                                selected = addr.ip == state.selectedIp,
+                                                onClick = { onSelectIp(addr.ip) },
+                                            )
+                                        }
                                     }
                                 }
                             }

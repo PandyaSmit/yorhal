@@ -212,7 +212,7 @@ fun KarvoApp(viewModel: KarvoViewModel) {
                     TacticalHeaderIconButton(
                         icon = Icons.Outlined.Refresh,
                         contentDescription = "Refresh network interfaces",
-                        onClick = viewModel::refreshInterfaces,
+                        onClick = { viewModel.refreshInterfaces(forceReselect = false) },
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(t.border))
@@ -234,7 +234,7 @@ fun KarvoApp(viewModel: KarvoViewModel) {
                                 onStartExistingHotspot = viewModel::startWithExistingHotspot,
                                 onStop = viewModel::stopAll,
                                 onSelectIp = viewModel::selectIp,
-                                onRefreshIps = viewModel::refreshInterfaces,
+                                onRefreshIps = { viewModel.refreshInterfaces(forceReselect = true) },
                                 onCopy = viewModel::copyToClipboard,
                                 onRotatePair = viewModel::rotatePairingLink,
                                 onApproveSession = viewModel::approveSession,
