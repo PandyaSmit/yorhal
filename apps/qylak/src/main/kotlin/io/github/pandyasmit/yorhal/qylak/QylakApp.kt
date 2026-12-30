@@ -283,7 +283,7 @@ private fun UnlockedVaultShell(
                                     onEditItem = { editingItem = it },
                                     onCopy = viewModel::copyText,
                                     onRevealSensitive = viewModel::revealAfterStepUp,
-                                    onCopySensitive = viewModel::copySensitiveAfterStepUp,
+                                    onCopySensitive = { id, field, value -> viewModel.copySensitiveAfterStepUp(id, field, value) },
                                     onHideSecret = viewModel::hideRevealedSecret,
                                     contentPadding = padding,
                                 )
@@ -301,6 +301,7 @@ private fun UnlockedVaultShell(
                                     onClearAuditFilter = { auditFilterIds = null },
                                     onClearClipboard = viewModel::clearClipboardNow,
                                     onCopy = viewModel::copyText,
+                                    onCopySensitive = { id, field, value, reveal -> viewModel.copySensitiveAfterStepUp(id, field, value, reveal) },
                                     onOpenSection = { activeSection = it },
                                     onOpenItem = { editingItem = it },
                                     onAddFirstItem = { showAddPicker = true },
@@ -322,7 +323,7 @@ private fun UnlockedVaultShell(
                             onEditItem = { editingItem = it },
                             onCopy = viewModel::copyText,
                             onRevealSensitive = viewModel::revealAfterStepUp,
-                            onCopySensitive = viewModel::copySensitiveAfterStepUp,
+                            onCopySensitive = { id, field, value -> viewModel.copySensitiveAfterStepUp(id, field, value) },
                             onHideSecret = viewModel::hideRevealedSecret,
                             contentPadding = padding,
                         )

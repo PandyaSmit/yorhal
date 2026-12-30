@@ -23,7 +23,7 @@ import io.github.pandyasmit.yorhal.core.design.components.TacticalButton
 import io.github.pandyasmit.yorhal.core.design.components.TacticalTone
 import io.github.pandyasmit.yorhal.core.design.theme.LocalYorhalTactical
 
-const val CURRENT_QYLAK_VERSION = "1.1.4"
+const val CURRENT_QYLAK_VERSION = "1.1.5"
 
 data class ReleaseNoteEntry(
     val version: String,
@@ -33,8 +33,17 @@ data class ReleaseNoteEntry(
 
 val QYLAK_RELEASE_NOTES: List<ReleaseNoteEntry> = listOf(
     ReleaseNoteEntry(
-        version = "1.1.4",
+        version = "1.1.5",
         title = "CURRENT RELEASE",
+        items = listOf(
+            "One-tap copy on the home screen (VAULT tab) and search results: tap any row to copy its PIN, password, card number, key, or note directly to the clipboard with haptic feedback and auto-clear.",
+            "When filtered by the PINS chip, tapping a card row copies its Card PIN directly (respecting your Skip verification while unlocked setting).",
+            "Tap the dedicated Edit button (pencil icon) on the right side of any row to open the editor.",
+        ),
+    ),
+    ReleaseNoteEntry(
+        version = "1.1.4",
+        title = "CARD COPY & NOTES",
         items = listOf(
             "Tapping a card's CVV or CARD PIN now both copies it to the clipboard and reveals it for 20 seconds (tap again to hide early).",
             "Added in-app Release Notes accessible from SEC → MORE and About & Security, plus a one-time summary after updates.",

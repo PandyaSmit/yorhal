@@ -825,16 +825,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun copySensitiveAfterStepUp(itemId: String, field: SensitiveField, value: String) {
+    fun copySensitiveAfterStepUp(
+        itemId: String,
+        field: SensitiveField,
+        value: String,
+        revealAfterCopy: Boolean = true,
+    ) {
         val fieldLabel = if (field == SensitiveField.CVV) "CVV" else "PIN"
         if (_state.value.prefs.skipStepUpWhenUnlocked) {
             copyText(fieldLabel, value, sensitive = true)
-            startRevealCountdown(itemId, field)
+            if (revealAfterCopy) startRevealCountdown(itemId, field)
             return
         }
         requestStepUp("Copy $fieldLabel", "Confirm identity to copy this $fieldLabel") {
             copyText(fieldLabel, value, sensitive = true)
-            startRevealCountdown(itemId, field)
+            if (revealAfterCopy) startRevealCountdown(itemId, field)
         }
     }
 
